@@ -24,6 +24,14 @@ public struct ProcessPortInfo: Identifiable, Hashable, Codable {
     public var isHidden: Bool
     public let detectedAt: Date
 
+    // Rolling Metrics over time window
+    public var avgMemoryBytes: UInt64?
+    public var avgCpuPercentage: Double?
+    public var peakMemoryBytes: UInt64?
+    public var peakCpuPercentage: Double?
+    public var compositeScore: Double?
+    public var sampleCount: Int?
+
     public init(
         port: Int,
         pid: Int32,
@@ -42,7 +50,13 @@ public struct ProcessPortInfo: Identifiable, Hashable, Codable {
         memoryBytes: UInt64 = 0,
         isFavorite: Bool = false,
         isHidden: Bool = false,
-        detectedAt: Date = Date()
+        detectedAt: Date = Date(),
+        avgMemoryBytes: UInt64? = nil,
+        avgCpuPercentage: Double? = nil,
+        peakMemoryBytes: UInt64? = nil,
+        peakCpuPercentage: Double? = nil,
+        compositeScore: Double? = nil,
+        sampleCount: Int? = nil
     ) {
         self.port = port
         self.pid = pid
@@ -62,6 +76,12 @@ public struct ProcessPortInfo: Identifiable, Hashable, Codable {
         self.isFavorite = isFavorite
         self.isHidden = isHidden
         self.detectedAt = detectedAt
+        self.avgMemoryBytes = avgMemoryBytes
+        self.avgCpuPercentage = avgCpuPercentage
+        self.peakMemoryBytes = peakMemoryBytes
+        self.peakCpuPercentage = peakCpuPercentage
+        self.compositeScore = compositeScore
+        self.sampleCount = sampleCount
     }
 
     public var webURL: URL? {
@@ -74,6 +94,22 @@ public struct ProcessPortInfo: Identifiable, Hashable, Codable {
         formatter.allowedUnits = [.useMB, .useGB]
         formatter.countStyle = .memory
         return formatter.string(fromByteCount: Int64(memoryBytes))
+    }
+
+    public var formattedAvgMemory: String {
+        guard let avg = avgMemoryBytes else { return formattedMemory }
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useMB, .useGB]
+        formatter.countStyle = .memory
+        return formatter.string(fromByteCount: Int64(avg))
+    }
+
+    public var formattedPeakMemory: String {
+        guard let peak = peakMemoryBytes else { return formattedMemory }
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useMB, .useGB]
+        formatter.countStyle = .memory
+        return formatter.string(fromByteCount: Int64(peak))
     }
 
     public var isSystemDaemon: Bool {

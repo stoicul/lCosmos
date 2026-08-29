@@ -15,6 +15,12 @@ public final class AppState: ObservableObject {
     @Published public var statusMessage: String?
     @Published public var activePortCount: Int = 0
 
+    // Top Consumers Stability & Window Settings
+    @Published public var liveTopConsumersUpdate: Bool = false // Tick for live update vs stable window
+    @Published public var historyWindowMinutes: Int = 60 // Default 1 hour rolling window
+    private var cachedTopConsumersSnapshot: [ProcessPortInfo] = []
+    private var lastTopConsumersComputeTime: Date = .distantPast
+
     // Resource Alert Settings
     @Published public var enableResourceAlerts: Bool = true
     @Published public var cpuAlertThreshold: Double = 80.0 // 80% CPU
@@ -69,11 +75,34 @@ public final class AppState: ObservableObject {
         let scanned = await PortScannerService.shared.scanListeningPorts()
         let hKeys = hiddenPortKeys
         let fKeys = favoritePortKeys
+        let windowSecs = TimeInterval(historyWindowMinutes * 60)
 
+        // 1. Record metrics in History Tracker and attach rolling averages
+        var activePids = Set<Int32>()
+        for item in scanned {
+            activePids.insert(item.pid)
+            ProcessHistoryTracker.shared.recordSample(
+                pid: item.pid,
+                memoryBytes: item.memoryBytes,
+                cpuPercentage: item.cpuPercentage,
+                maxWindowSeconds: 7200 // keep up to 2 hours history
+            )
+        }
+        ProcessHistoryTracker.shared.pruneDeadPids(activePids: activePids)
+
+        // 2. Map enriched items with average metrics
         let mapped = scanned.map { info -> ProcessPortInfo in
             var copy = info
             copy.isHidden = hKeys.contains("\(info.pid):\(info.port)") || hKeys.contains("port:\(info.port)")
             copy.isFavorite = fKeys.contains("\(info.pid):\(info.port)") || fKeys.contains("port:\(info.port)")
+
+            let m = ProcessHistoryTracker.shared.getMetrics(pid: info.pid, windowSeconds: windowSecs)
+            copy.avgMemoryBytes = m.avgMemory
+            copy.avgCpuPercentage = m.avgCPU
+            copy.peakMemoryBytes = m.peakMemory
+            copy.peakCpuPercentage = m.peakCPU
+            copy.compositeScore = m.score
+            copy.sampleCount = m.sampleCount
             return copy
         }
 
@@ -92,7 +121,6 @@ public final class AppState: ObservableObject {
         let thresholdBytes = UInt64(memoryAlertThresholdMB * 1024 * 1024)
 
         for proc in processes {
-            // Ignore system daemons for dev alerts
             if proc.isSystemDaemon { continue }
 
             let isHighMemory = proc.memoryBytes >= thresholdBytes
@@ -132,45 +160,54 @@ public final class AppState: ObservableObject {
 
     public var filteredProcesses: [ProcessPortInfo] {
         if selectedCategory == .topConsumers {
-            // Top 10 by combined memory & CPU
-            let sortedByUsage = processes.filter { proc in
-                if hideSystemProcesses && proc.isSystemDaemon { return false }
-                if proc.isHidden && !showHiddenPorts { return false }
-                if !searchQuery.isEmpty {
-                    return matchesSearch(proc: proc, query: searchQuery.lowercased())
-                }
-                return true
-            }.sorted { a, b in
-                let aScore = Double(a.memoryBytes) + (a.cpuPercentage * 50_000_000)
-                let bScore = Double(b.memoryBytes) + (b.cpuPercentage * 50_000_000)
-                return aScore > bScore
-            }
-            return Array(sortedByUsage.prefix(10))
+            return computeTopConsumers()
         }
 
         return processes.filter { proc in
-            // Filter system daemons if toggled
-            if hideSystemProcesses && proc.isSystemDaemon {
-                return false
-            }
-
-            // Filter hidden ports unless explicitly viewing hidden
-            if proc.isHidden && !showHiddenPorts {
-                return false
-            }
-
-            // Category filter
-            if selectedCategory != .all && proc.category != selectedCategory {
-                return false
-            }
-
-            // Search query
-            if !searchQuery.isEmpty {
-                return matchesSearch(proc: proc, query: searchQuery.lowercased())
-            }
-
+            if hideSystemProcesses && proc.isSystemDaemon { return false }
+            if proc.isHidden && !showHiddenPorts { return false }
+            if selectedCategory != .all && proc.category != selectedCategory { return false }
+            if !searchQuery.isEmpty { return matchesSearch(proc: proc, query: searchQuery.lowercased()) }
             return true
         }
+    }
+
+    private func computeTopConsumers() -> [ProcessPortInfo] {
+        let now = Date()
+
+        // If live update is disabled and snapshot is fresh (< 20 seconds), return stable cached snapshot
+        if !liveTopConsumersUpdate && !cachedTopConsumersSnapshot.isEmpty && now.timeIntervalSince(lastTopConsumersComputeTime) < 20 {
+            // Keep current active processes updated in place without reordering
+            let procMap = Dictionary(uniqueKeysWithValues: processes.map { ($0.pid, $0) })
+            let updated = cachedTopConsumersSnapshot.compactMap { procMap[$0.pid] }
+            if !updated.isEmpty {
+                return updated
+            }
+        }
+
+        // Rank by composite score over the rolling average window
+        let candidates = processes.filter { proc in
+            if hideSystemProcesses && proc.isSystemDaemon { return false }
+            if proc.isHidden && !showHiddenPorts { return false }
+            if !searchQuery.isEmpty { return matchesSearch(proc: proc, query: searchQuery.lowercased()) }
+            return true
+        }
+
+        let ranked = candidates.sorted { a, b in
+            let aScore = a.compositeScore ?? ((Double(a.memoryBytes) / (1024*1024)) + (a.cpuPercentage * 25.0))
+            let bScore = b.compositeScore ?? ((Double(b.memoryBytes) / (1024*1024)) + (b.cpuPercentage * 25.0))
+            return aScore > bScore
+        }
+
+        let top10 = Array(ranked.prefix(10))
+        self.cachedTopConsumersSnapshot = top10
+        self.lastTopConsumersComputeTime = now
+        return top10
+    }
+
+    public func recalculateTopConsumersSnapshot() {
+        lastTopConsumersComputeTime = .distantPast
+        Task { await refresh() }
     }
 
     private func matchesSearch(proc: ProcessPortInfo, query: String) -> Bool {
@@ -193,7 +230,6 @@ public final class AppState: ObservableObject {
             groups[item.category, default: []].append(item)
         }
 
-        // Ordered by category enum case
         return ServiceCategory.allCases.compactMap { cat in
             guard cat != .all, cat != .topConsumers, let items = groups[cat], !items.isEmpty else { return nil }
             return (category: cat, items: items)

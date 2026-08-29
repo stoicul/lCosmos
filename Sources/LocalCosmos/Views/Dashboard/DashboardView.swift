@@ -136,6 +136,58 @@ public struct DashboardView: View {
                         .help("Refresh now")
                     }
 
+                    // Stability & Average Controls for Top 10 Consumers
+                    if appState.selectedCategory == .topConsumers {
+                        HStack(spacing: 12) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "flame.fill")
+                                    .foregroundColor(.red)
+                                    .font(.caption)
+                                Text("Top 10 Resource Ranking")
+                                    .font(.caption.bold())
+                            }
+
+                            Spacer()
+
+                            // Rolling Average Window Picker
+                            Picker("Average Window", selection: $appState.historyWindowMinutes) {
+                                Text("Last 5m").tag(5)
+                                Text("Last 15m").tag(15)
+                                Text("Last 30m").tag(30)
+                                Text("Last 1 hour (Default)").tag(60)
+                                Text("Last 2 hours").tag(120)
+                            }
+                            .pickerStyle(.menu)
+                            .font(.caption)
+                            .onChange(of: appState.historyWindowMinutes) { _ in
+                                appState.recalculateTopConsumersSnapshot()
+                            }
+
+                            // Live Update Toggle Tick Box
+                            Toggle(isOn: $appState.liveTopConsumersUpdate) {
+                                Text("Live Updates")
+                                    .font(.caption)
+                            }
+                            .toggleStyle(.checkbox)
+                            .help("When unchecked, rankings remain stable over the rolling average window")
+
+                            if !appState.liveTopConsumersUpdate {
+                                Button {
+                                    appState.recalculateTopConsumersSnapshot()
+                                } label: {
+                                    Label("Recalculate", systemImage: "arrow.triangle.2.circlepath")
+                                        .font(.caption2)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.red.opacity(0.08))
+                        .cornerRadius(8)
+                    }
+
                     // High Resource Warning Banner if present
                     if let alert = appState.recentHighUsageAlert {
                         HStack(spacing: 8) {

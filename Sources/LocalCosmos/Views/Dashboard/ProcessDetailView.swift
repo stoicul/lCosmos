@@ -42,12 +42,30 @@ public struct ProcessDetailView: View {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                     DetailCard(title: "Process Name", value: process.processName, icon: "gearshape")
                     DetailCard(title: "PID", value: "\(process.pid)", icon: "number")
-                    DetailCard(title: "Memory (RSS)", value: process.formattedMemory, icon: "memorychip")
-                    DetailCard(title: "CPU Usage", value: String(format: "%.1f%%", process.cpuPercentage), icon: "cpu")
+                    DetailCard(title: "Current Memory (RSS)", value: process.formattedMemory, icon: "memorychip")
+                    DetailCard(title: "Current CPU", value: String(format: "%.1f%%", process.cpuPercentage), icon: "cpu")
                     DetailCard(title: "Local Address", value: "\(process.localAddress):\(process.port)", icon: "network")
                     DetailCard(title: "Protocol / IP", value: "\(process.transportProtocol) (\(process.ipVersion))", icon: "arrow.triangle.swap")
                     DetailCard(title: "Category", value: process.category.rawValue, icon: process.category.iconName)
                     DetailCard(title: "User Account", value: process.user.isEmpty ? "Current User" : process.user, icon: "person")
+                }
+
+                // Rolling Average & Peak Consumption Section
+                if let _ = process.avgMemoryBytes, let avgCpu = process.avgCpuPercentage {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Consumption Profile (\(appState.historyWindowMinutes)m Rolling Window)", systemImage: "chart.line.uptrend.xyaxis")
+                            .font(.headline)
+
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                            DetailCard(title: "Average Memory", value: process.formattedAvgMemory, icon: "gauge.with.dots.needle.50percent")
+                            DetailCard(title: "Average CPU", value: String(format: "%.1f%%", avgCpu), icon: "gauge.medium")
+                            DetailCard(title: "Peak Memory", value: process.formattedPeakMemory, icon: "exclamationmark.triangle")
+                            DetailCard(title: "Peak CPU", value: String(format: "%.1f%%", process.peakCpuPercentage ?? process.cpuPercentage), icon: "flame")
+                        }
+                    }
+                    .padding(10)
+                    .background(Color.orange.opacity(0.06))
+                    .cornerRadius(10)
                 }
 
                 // Full Command Line Section

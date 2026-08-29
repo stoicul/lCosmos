@@ -51,23 +51,29 @@ public struct PortRowView: View {
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundColor(.secondary.opacity(0.8))
 
-                    if process.memoryBytes > 0 {
-                        Text("• \(process.formattedMemory)")
-                            .font(.system(size: 10))
-                            .foregroundColor(.secondary.opacity(0.8))
-                    }
+                    if let avgMem = process.avgMemoryBytes, avgMem > 0, let avgCpu = process.avgCpuPercentage {
+                        Text("• Avg: \(process.formattedAvgMemory), \(String(format: "%.1f%% CPU", avgCpu))")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(.orange)
+                    } else {
+                        if process.memoryBytes > 0 {
+                            Text("• \(process.formattedMemory)")
+                                .font(.system(size: 10))
+                                .foregroundColor(.secondary.opacity(0.8))
+                        }
 
-                    if process.cpuPercentage > 0.1 {
-                        Text("• \(String(format: "%.1f%% CPU", process.cpuPercentage))")
-                            .font(.system(size: 10))
-                            .foregroundColor(.secondary.opacity(0.8))
+                        if process.cpuPercentage > 0.1 {
+                            Text("• \(String(format: "%.1f%% CPU", process.cpuPercentage))")
+                                .font(.system(size: 10))
+                                .foregroundColor(.secondary.opacity(0.8))
+                        }
                     }
                 }
             }
 
             Spacer()
 
-            // Quick Actions (always visible or highlighted on hover)
+            // Quick Actions
             HStack(spacing: 6) {
                 // Open in browser
                 Button {
