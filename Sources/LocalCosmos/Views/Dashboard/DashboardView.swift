@@ -81,10 +81,16 @@ public struct DashboardView: View {
 
                     if appState.enableResourceAlerts {
                         Button {
+                            let testProc = appState.processes.first
+                            let targetPid = testProc?.pid ?? 37683
+                            let title = testProc?.displayTitle ?? "Test Process"
+                            let port = testProc?.port ?? 3000
                             appState.sendSystemNotification(
-                                title: "🚨 Critical System Alert (Test)",
-                                subtitle: "PID 37683 exceeded 80% CPU threshold",
-                                body: "Next.js • 92.4% CPU, 1.6 GB Memory\nClick to inspect or terminate."
+                                title: "🚨 Critical Resource Alert: \(title)",
+                                subtitle: "PID \(targetPid) exceeded 80% CPU threshold",
+                                body: "\(title) • 92.4% CPU, 1.6 GB Memory\nClick to inspect in LocalCosmos.",
+                                pid: targetPid,
+                                port: port
                             )
                         } label: {
                             Label("Test System Alert", systemImage: "bell.and.waveform")

@@ -173,13 +173,27 @@ public final class AppState: ObservableObject {
                 sendSystemNotification(
                     title: "🚨 Critical System Resource Alert: \(proc.displayTitle)",
                     subtitle: "Process PID \(proc.pid) is consuming heavy system resources",
-                    body: "\(reasonText) • Port \(proc.port)\nClick to inspect or terminate."
+                    body: "\(reasonText) • Port \(proc.port)\nClick to inspect or terminate.",
+                    pid: proc.pid,
+                    port: proc.port
                 )
             }
         }
     }
 
-    public func sendSystemNotification(title: String, subtitle: String = "", body: String) {
+    public func focusProcess(pid: Int32) {
+        if let match = processes.first(where: { $0.pid == pid }) {
+            self.selectedCategory = .all
+            self.selectedProcess = match
+            self.searchQuery = ""
+            showStatus("Focused on PID \(pid) (\(match.displayTitle))")
+        } else if trackerService.isTracking(pid: pid) {
+            self.selectedCategory = .trackers
+            showStatus("Opened Process Trackers for PID \(pid)")
+        }
+    }
+
+    public func sendSystemNotification(title: String, subtitle: String = "", body: String, pid: Int32? = nil, port: Int? = nil) {
         // 1. UNUserNotificationCenter
         let content = UNMutableNotificationContent()
         content.title = title
@@ -188,6 +202,12 @@ public final class AppState: ObservableObject {
         }
         content.body = body
         content.sound = .default
+        if let pid = pid {
+            content.userInfo["targetPID"] = pid
+        }
+        if let port = port {
+            content.userInfo["targetPort"] = port
+        }
 
         let request = UNNotificationRequest(identifier: "LocalCosmos_Alert_\(UUID().uuidString)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { _ in }

@@ -48,8 +48,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
+        let userInfo = response.notification.request.content.userInfo
+        let targetPID = userInfo["targetPID"] as? Int32
+
         Task { @MainActor in
             showMainWindow()
+            if let pid = targetPID {
+                appState.focusProcess(pid: pid)
+            } else if let firstProc = appState.processes.first {
+                appState.focusProcess(pid: firstProc.pid)
+            }
         }
         completionHandler()
     }
