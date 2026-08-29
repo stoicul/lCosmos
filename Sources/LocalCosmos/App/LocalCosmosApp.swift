@@ -12,7 +12,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
 
-        // 1. Setup Status Bar Menu Item with clean Neon Atomic icon
+        // 1. Setup Status Bar Menu Item with matching Minimalist Orbital vector logo
         setupStatusBarItem()
 
         // 2. Open and focus the Main Dashboard Window on launch
@@ -47,11 +47,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupStatusBarItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
-            let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
-            if let img = NSImage(systemSymbolName: "atom", accessibilityDescription: "LocalCosmos")?.withSymbolConfiguration(config) {
-                img.isTemplate = true
-                button.image = img
-            }
+            button.image = createMenuBarLogoImage()
             button.title = ""
             button.toolTip = "LocalCosmos: Quick Port & Process Inspector"
             button.action = #selector(togglePopover)
@@ -68,6 +64,53 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         popover.contentViewController = NSHostingController(rootView: popupView)
         self.popover = popover
+    }
+
+    /// Renders the exact Minimalist Orbital brand logo as a high-resolution macOS menu bar template image
+    private func createMenuBarLogoImage() -> NSImage {
+        let size = NSSize(width: 18, height: 18)
+        let image = NSImage(size: size, flipped: false) { rect in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+
+            let center = CGPoint(x: rect.midX, y: rect.midY)
+            let w = rect.width
+            let h = rect.height
+
+            ctx.setStrokeColor(NSColor.black.cgColor)
+            ctx.setFillColor(NSColor.black.cgColor)
+
+            // 1. Sweeping Orbit Ellipse (rotated -32 deg)
+            ctx.saveGState()
+            ctx.translateBy(x: center.x, y: center.y)
+            ctx.rotate(by: -32 * .pi / 180)
+            ctx.setLineWidth(1.0)
+            ctx.strokeEllipse(in: CGRect(x: -w * 0.47, y: -h * 0.21, width: w * 0.94, height: h * 0.42))
+            ctx.restoreGState()
+
+            // 2. Central Cosmos Circle
+            ctx.setLineWidth(1.35)
+            let circleRect = CGRect(x: center.x - w * 0.32, y: center.y - h * 0.32, width: w * 0.64, height: h * 0.64)
+            ctx.strokeEllipse(in: circleRect)
+
+            // 3. Port Socket Cut-out Notch at bottom right (rotated 45 deg)
+            ctx.saveGState()
+            ctx.translateBy(x: center.x + w * 0.19, y: center.y - h * 0.19)
+            ctx.rotate(by: 45 * .pi / 180)
+            ctx.setLineWidth(1.1)
+            ctx.stroke(CGRect(x: -1.5, y: -2, width: 3, height: 4))
+            ctx.restoreGState()
+
+            // 4. Center 3 Network State Indicator Dots
+            let dotR: CGFloat = 1.05
+            let spacing: CGFloat = 2.4
+            ctx.fillEllipse(in: CGRect(x: center.x - spacing - dotR, y: center.y - dotR, width: dotR * 2, height: dotR * 2))
+            ctx.fillEllipse(in: CGRect(x: center.x - dotR, y: center.y - dotR, width: dotR * 2, height: dotR * 2))
+            ctx.fillEllipse(in: CGRect(x: center.x + spacing - dotR, y: center.y - dotR, width: dotR * 2, height: dotR * 2))
+
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     @objc private func togglePopover() {
