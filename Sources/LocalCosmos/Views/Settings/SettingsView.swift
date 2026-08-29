@@ -22,11 +22,32 @@ public struct SettingsView: View {
                 Toggle("Show Hidden / Ignored Ports", isOn: $appState.showHiddenPorts)
             }
 
+            Section("Resource Usage & Alerts") {
+                Toggle("Enable High Resource Usage Notifications", isOn: $appState.enableResourceAlerts)
+
+                if appState.enableResourceAlerts {
+                    Picker("Memory Alert Threshold", selection: $appState.memoryAlertThresholdMB) {
+                        Text("500 MB").tag(500.0)
+                        Text("1.0 GB").tag(1000.0)
+                        Text("1.5 GB").tag(1500.0)
+                        Text("2.0 GB").tag(2000.0)
+                        Text("4.0 GB").tag(4000.0)
+                    }
+
+                    Picker("CPU Alert Threshold", selection: $appState.cpuAlertThreshold) {
+                        Text("50% CPU").tag(50.0)
+                        Text("70% CPU").tag(70.0)
+                        Text("80% CPU").tag(80.0)
+                        Text("90% CPU").tag(90.0)
+                    }
+                }
+            }
+
             Section("About LocalCosmos") {
                 HStack {
                     Text("Version")
                     Spacer()
-                    Text("1.0.0 (Native Swift)")
+                    Text("1.2.0 (Native Swift)")
                         .foregroundColor(.secondary)
                 }
 
@@ -39,6 +60,6 @@ public struct SettingsView: View {
             }
         }
         .padding(20)
-        .frame(width: 450, height: 250)
+        .frame(width: 480, height: 320)
     }
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import UserNotifications
 
 @MainActor
 public final class AppState: ObservableObject {
@@ -14,6 +15,14 @@ public final class AppState: ObservableObject {
     @Published public var statusMessage: String?
     @Published public var activePortCount: Int = 0
 
+    // Resource Alert Settings
+    @Published public var enableResourceAlerts: Bool = true
+    @Published public var cpuAlertThreshold: Double = 80.0 // 80% CPU
+    @Published public var memoryAlertThresholdMB: Double = 1500.0 // 1.5 GB Memory
+    @Published public var recentHighUsageAlert: String?
+
+    private var lastNotifiedTimes: [Int32: Date] = [:] // PID -> Date of last alert
+
     private var hiddenPortKeys: Set<String> {
         get { Set(UserDefaults.standard.stringArray(forKey: "LocalCosmos_HiddenKeys") ?? []) }
         set { UserDefaults.standard.set(Array(newValue), forKey: "LocalCosmos_HiddenKeys") }
@@ -27,10 +36,15 @@ public final class AppState: ObservableObject {
     private var timerCancellable: AnyCancellable?
 
     public init() {
+        requestNotificationPermission()
         setupTimer()
         Task {
             await refresh()
         }
+    }
+
+    public func requestNotificationPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
     public func setupTimer() {
@@ -66,10 +80,75 @@ public final class AppState: ObservableObject {
         self.processes = mapped
         self.activePortCount = mapped.filter { !$0.isHidden && (!hideSystemProcesses || !$0.isSystemDaemon) }.count
         self.isLoading = false
+
+        // Check for runaway / high resource consumption
+        if enableResourceAlerts {
+            checkHighResourceUsage(processes: mapped)
+        }
+    }
+
+    private func checkHighResourceUsage(processes: [ProcessPortInfo]) {
+        let now = Date()
+        let thresholdBytes = UInt64(memoryAlertThresholdMB * 1024 * 1024)
+
+        for proc in processes {
+            // Ignore system daemons for dev alerts
+            if proc.isSystemDaemon { continue }
+
+            let isHighMemory = proc.memoryBytes >= thresholdBytes
+            let isHighCPU = proc.cpuPercentage >= cpuAlertThreshold
+
+            if isHighMemory || isHighCPU {
+                // Cooldown: alert at most once per 3 minutes per PID
+                if let lastAlert = lastNotifiedTimes[proc.pid], now.timeIntervalSince(lastAlert) < 180 {
+                    continue
+                }
+
+                lastNotifiedTimes[proc.pid] = now
+                var reasons: [String] = []
+                if isHighMemory { reasons.append(proc.formattedMemory) }
+                if isHighCPU { reasons.append(String(format: "%.1f%% CPU", proc.cpuPercentage)) }
+                let reasonText = reasons.joined(separator: ", ")
+
+                let alertMsg = "\(proc.serviceName) (PID \(proc.pid)) is consuming \(reasonText)"
+                self.recentHighUsageAlert = alertMsg
+                self.showStatus("⚠️ High Usage: \(alertMsg)")
+
+                sendNotification(title: "⚠️ High Resource Usage: \(proc.serviceName)",
+                                 body: "PID \(proc.pid) on port \(proc.port) is consuming \(reasonText). Click to inspect or kill.")
+            }
+        }
+    }
+
+    private func sendNotification(title: String, body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
     }
 
     public var filteredProcesses: [ProcessPortInfo] {
-        processes.filter { proc in
+        if selectedCategory == .topConsumers {
+            // Top 10 by combined memory & CPU
+            let sortedByUsage = processes.filter { proc in
+                if hideSystemProcesses && proc.isSystemDaemon { return false }
+                if proc.isHidden && !showHiddenPorts { return false }
+                if !searchQuery.isEmpty {
+                    return matchesSearch(proc: proc, query: searchQuery.lowercased())
+                }
+                return true
+            }.sorted { a, b in
+                let aScore = Double(a.memoryBytes) + (a.cpuPercentage * 50_000_000)
+                let bScore = Double(b.memoryBytes) + (b.cpuPercentage * 50_000_000)
+                return aScore > bScore
+            }
+            return Array(sortedByUsage.prefix(10))
+        }
+
+        return processes.filter { proc in
             // Filter system daemons if toggled
             if hideSystemProcesses && proc.isSystemDaemon {
                 return false
@@ -87,20 +166,27 @@ public final class AppState: ObservableObject {
 
             // Search query
             if !searchQuery.isEmpty {
-                let query = searchQuery.lowercased()
-                let matchesPort = "\(proc.port)".contains(query)
-                let matchesName = proc.processName.lowercased().contains(query)
-                let matchesService = proc.serviceName.lowercased().contains(query)
-                let matchesPid = "\(proc.pid)".contains(query)
-                let matchesCmd = proc.commandLine.lowercased().contains(query)
-                return matchesPort || matchesName || matchesService || matchesPid || matchesCmd
+                return matchesSearch(proc: proc, query: searchQuery.lowercased())
             }
 
             return true
         }
     }
 
+    private func matchesSearch(proc: ProcessPortInfo, query: String) -> Bool {
+        let matchesPort = "\(proc.port)".contains(query)
+        let matchesName = proc.processName.lowercased().contains(query)
+        let matchesService = proc.serviceName.lowercased().contains(query)
+        let matchesPid = "\(proc.pid)".contains(query)
+        let matchesCmd = proc.commandLine.lowercased().contains(query)
+        return matchesPort || matchesName || matchesService || matchesPid || matchesCmd
+    }
+
     public var groupedByCategory: [(category: ServiceCategory, items: [ProcessPortInfo])] {
+        if selectedCategory == .topConsumers {
+            return [(category: .topConsumers, items: filteredProcesses)]
+        }
+
         let filtered = filteredProcesses
         var groups: [ServiceCategory: [ProcessPortInfo]] = [:]
         for item in filtered {
@@ -109,7 +195,7 @@ public final class AppState: ObservableObject {
 
         // Ordered by category enum case
         return ServiceCategory.allCases.compactMap { cat in
-            guard cat != .all, let items = groups[cat], !items.isEmpty else { return nil }
+            guard cat != .all, cat != .topConsumers, let items = groups[cat], !items.isEmpty else { return nil }
             return (category: cat, items: items)
         }
     }
@@ -207,7 +293,7 @@ public final class AppState: ObservableObject {
     private func showStatus(_ msg: String) {
         statusMessage = msg
         Task {
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
             if statusMessage == msg {
                 statusMessage = nil
             }

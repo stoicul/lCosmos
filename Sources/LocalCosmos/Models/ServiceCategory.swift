@@ -2,6 +2,7 @@ import SwiftUI
 
 public enum ServiceCategory: String, CaseIterable, Identifiable, Codable {
     case all = "All"
+    case topConsumers = "Top 10 Consumers"
     case ai = "AI & Machine Learning"
     case web = "Frontend & Web"
     case backend = "Backend & API"
@@ -16,6 +17,7 @@ public enum ServiceCategory: String, CaseIterable, Identifiable, Codable {
     public var iconName: String {
         switch self {
         case .all: return "square.grid.2x2"
+        case .topConsumers: return "flame.fill"
         case .ai: return "brain.head.profile"
         case .web: return "globe"
         case .backend: return "server.rack"
@@ -30,6 +32,7 @@ public enum ServiceCategory: String, CaseIterable, Identifiable, Codable {
     public var color: Color {
         switch self {
         case .all: return .primary
+        case .topConsumers: return .red
         case .ai: return .pink
         case .web: return .cyan
         case .backend: return .green

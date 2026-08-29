@@ -11,7 +11,7 @@ public struct DashboardView: View {
         NavigationSplitView {
             // Sidebar with Categories & Filters
             List(selection: $appState.selectedCategory) {
-                Section("Filters") {
+                Section("Views & Categories") {
                     ForEach(ServiceCategory.allCases) { category in
                         NavigationLink(value: category) {
                             HStack {
@@ -24,14 +24,14 @@ public struct DashboardView: View {
                                 if count > 0 {
                                     Text("\(count)")
                                         .font(.caption.bold())
-                                        .foregroundColor(.secondary)
+                                        .foregroundColor(category == .topConsumers ? .red : .secondary)
                                 }
                             }
                         }
                     }
                 }
 
-                Section("Options") {
+                Section("Filters & Display") {
                     Toggle(isOn: $appState.hideSystemProcesses) {
                         Label("Hide System Daemons", systemImage: "shield.slash")
                     }
@@ -41,57 +41,125 @@ public struct DashboardView: View {
                         Label("Show Hidden Ports", systemImage: "eye")
                     }
                     .toggleStyle(.switch)
+
+                    Toggle(isOn: $appState.enableResourceAlerts) {
+                        Label("High Usage Alerts", systemImage: "bell.badge")
+                    }
+                    .toggleStyle(.switch)
                 }
             }
             .listStyle(.sidebar)
-            .navigationTitle("Categories")
-            .frame(minWidth: 200, idealWidth: 220)
+            .navigationTitle("LocalCosmos")
+            .frame(minWidth: 220, idealWidth: 240)
         } content: {
             // Main Content: List of Processes & Ports
             VStack(spacing: 0) {
-                // Search & Filter header
-                HStack(spacing: 12) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundColor(.secondary)
-                        TextField("Search port, process, command...", text: $appState.searchQuery)
-                            .textFieldStyle(.plain)
-                        if !appState.searchQuery.isEmpty {
+                // Branded Header & Search Bar
+                VStack(spacing: 8) {
+                    HStack(spacing: 12) {
+                        // App Icon & Title in the main bar
+                        HStack(spacing: 8) {
+                            ZStack {
+                                Circle()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [.indigo, .purple, .pink],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .frame(width: 32, height: 32)
+                                    .shadow(color: .purple.opacity(0.3), radius: 4, x: 0, y: 2)
+
+                                Image(systemName: "point.3.filled.connected.trianglepath")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundColor(.white)
+                            }
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("LocalCosmos")
+                                    .font(.headline)
+                                    .fontWeight(.bold)
+                                Text("Port & Process Inspector")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+
+                        Spacer()
+
+                        // Search Field
+                        HStack(spacing: 6) {
+                            Image(systemName: "magnifyingglass")
+                                .foregroundColor(.secondary)
+                                .font(.system(size: 11))
+                            TextField("Search port, service, PID, or command...", text: $appState.searchQuery)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 11))
+                            if !appState.searchQuery.isEmpty {
+                                Button {
+                                    appState.searchQuery = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundColor(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(6)
+                        .background(Color.primary.opacity(0.06))
+                        .cornerRadius(8)
+                        .frame(maxWidth: 280)
+
+                        // Auto-refresh menu
+                        Picker("", selection: $appState.autoRefreshInterval) {
+                            Text("2s refresh").tag(2.0)
+                            Text("3s refresh").tag(3.0)
+                            Text("5s refresh").tag(5.0)
+                            Text("10s refresh").tag(10.0)
+                            Text("Manual").tag(0.0)
+                        }
+                        .pickerStyle(.menu)
+                        .frame(width: 100)
+                        .onChange(of: appState.autoRefreshInterval) { _ in
+                            appState.setupTimer()
+                        }
+
+                        Button {
+                            Task { await appState.refresh() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .rotationEffect(.degrees(appState.isLoading ? 360 : 0))
+                                .animation(appState.isLoading ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: appState.isLoading)
+                        }
+                        .buttonStyle(.bordered)
+                        .help("Refresh now")
+                    }
+
+                    // High Resource Warning Banner if present
+                    if let alert = appState.recentHighUsageAlert {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundColor(.orange)
+                            Text(alert)
+                                .font(.caption.weight(.medium))
+                                .foregroundColor(.primary)
+                            Spacer()
                             Button {
-                                appState.searchQuery = ""
+                                appState.recentHighUsageAlert = nil
                             } label: {
-                                Image(systemName: "xmark.circle.fill")
+                                Image(systemName: "xmark")
+                                    .font(.caption2)
                                     .foregroundColor(.secondary)
                             }
                             .buttonStyle(.plain)
                         }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.orange.opacity(0.12))
+                        .cornerRadius(8)
+                        .transition(.move(edge: .top).combined(with: .opacity))
                     }
-                    .padding(7)
-                    .background(Color.primary.opacity(0.05))
-                    .cornerRadius(8)
-
-                    Picker("Auto Refresh", selection: $appState.autoRefreshInterval) {
-                        Text("Every 2s").tag(2.0)
-                        Text("Every 3s").tag(3.0)
-                        Text("Every 5s").tag(5.0)
-                        Text("Every 10s").tag(10.0)
-                        Text("Manual Only").tag(0.0)
-                    }
-                    .pickerStyle(.menu)
-                    .frame(width: 130)
-                    .onChange(of: appState.autoRefreshInterval) { _ in
-                        appState.setupTimer()
-                    }
-
-                    Button {
-                        Task { await appState.refresh() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .rotationEffect(.degrees(appState.isLoading ? 360 : 0))
-                            .animation(appState.isLoading ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: appState.isLoading)
-                    }
-                    .buttonStyle(.bordered)
-                    .help("Refresh now")
                 }
                 .padding(12)
                 .background(Color.primary.opacity(0.02))
@@ -100,14 +168,14 @@ public struct DashboardView: View {
 
                 if appState.filteredProcesses.isEmpty {
                     VStack(spacing: 12) {
-                        Image(systemName: "network.slash")
+                        Image(systemName: appState.selectedCategory == .topConsumers ? "flame" : "network.slash")
                             .font(.system(size: 40))
                             .foregroundColor(.secondary.opacity(0.4))
                             .padding(.top, 50)
-                        Text("No active ports found")
+                        Text(appState.selectedCategory == .topConsumers ? "No high consumers found" : "No active ports found")
                             .font(.headline)
                             .foregroundColor(.secondary)
-                        Text("Try disabling the 'Hide System Daemons' filter or clearing your search.")
+                        Text("Try clearing your search query or changing category filters.")
                             .font(.subheadline)
                             .foregroundColor(.secondary.opacity(0.8))
                     }
@@ -163,8 +231,8 @@ public struct DashboardView: View {
                 .padding(.vertical, 8)
                 .background(Color.primary.opacity(0.03))
             }
-            .navigationTitle("LocalCosmos Dashboard")
-            .frame(minWidth: 400)
+            .navigationTitle(appState.selectedCategory.rawValue)
+            .frame(minWidth: 420)
         } detail: {
             if let selected = appState.selectedProcess {
                 ProcessDetailView(appState: appState, process: selected)
@@ -186,6 +254,13 @@ public struct DashboardView: View {
     private func countForCategory(_ category: ServiceCategory) -> Int {
         if category == .all {
             return appState.filteredProcesses.count
+        }
+        if category == .topConsumers {
+            let sorted = appState.processes.filter {
+                if appState.hideSystemProcesses && $0.isSystemDaemon { return false }
+                return true
+            }
+            return min(10, sorted.count)
         }
         return appState.processes.filter {
             $0.category == category && (!appState.hideSystemProcesses || !$0.isSystemDaemon)

@@ -8,24 +8,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public var popover: NSPopover?
     public var mainWindow: NSWindow?
     public let appState = AppState()
-    private var cancellables = Set<AnyCancellable>()
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
 
-        // 1. Setup Status Bar Menu Item with strong template image and title
+        // 1. Setup Status Bar Menu Item (clean icon only, no numbers)
         setupStatusBarItem()
 
         // 2. Open and focus the Main Dashboard Window on launch
         showMainWindow()
-
-        // 3. Observe active port count to update menu bar title dynamically
-        appState.$activePortCount
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] count in
-                self?.updateStatusBarTitle(count: count)
-            }
-            .store(in: &cancellables)
     }
 
     public func showMainWindow() {
@@ -34,13 +25,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             let hostingController = NSHostingController(rootView: dashboardView)
 
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 980, height: 640),
+                contentRect: NSRect(x: 0, y: 0, width: 1000, height: 650),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered,
                 defer: false
             )
             window.title = "LocalCosmos — Local Port & Process Inspector"
-            window.minSize = NSSize(width: 800, height: 500)
+            window.minSize = NSSize(width: 820, height: 520)
             window.isReleasedWhenClosed = false
             window.contentViewController = hostingController
             window.center()
@@ -53,17 +44,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupStatusBarItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // Clean menu bar icon without number badge
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
-            // Use universal template SF symbol 'network'
-            let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
+            let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
             if let img = NSImage(systemSymbolName: "network", accessibilityDescription: "LocalCosmos")?.withSymbolConfiguration(config) {
                 img.isTemplate = true
                 button.image = img
             }
-            button.imagePosition = .imageLeading
-            button.title = " LocalCosmos"
-            button.toolTip = "LocalCosmos: Click to inspect open ports & processes"
+            button.title = ""
+            button.toolTip = "LocalCosmos: Quick Port & Process Inspector"
             button.action = #selector(togglePopover)
             button.target = self
         }
@@ -78,15 +68,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         popover.contentViewController = NSHostingController(rootView: popupView)
         self.popover = popover
-    }
-
-    private func updateStatusBarTitle(count: Int) {
-        guard let button = statusItem?.button else { return }
-        if count > 0 {
-            button.title = " \(count)"
-        } else {
-            button.title = " LocalCosmos"
-        }
     }
 
     @objc private func togglePopover() {
