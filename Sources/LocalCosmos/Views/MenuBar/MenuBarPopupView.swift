@@ -8,21 +8,7 @@ public struct MenuBarPopupView: View {
         VStack(spacing: 0) {
             // Header with App Icon and title
             HStack(spacing: 8) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [.indigo, .purple, .pink],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 24, height: 24)
-
-                    Image(systemName: "point.3.filled.connected.trianglepath")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(.white)
-                }
+                AppLogoView(size: 24)
 
                 Text("LocalCosmos")
                     .font(.system(size: 13, weight: .bold))

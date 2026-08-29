@@ -58,23 +58,8 @@ public struct DashboardView: View {
                 VStack(spacing: 8) {
                     HStack(spacing: 12) {
                         // App Icon & Title in the main bar
-                        HStack(spacing: 8) {
-                            ZStack {
-                                Circle()
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [.indigo, .purple, .pink],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                    .frame(width: 32, height: 32)
-                                    .shadow(color: .purple.opacity(0.3), radius: 4, x: 0, y: 2)
-
-                                Image(systemName: "point.3.filled.connected.trianglepath")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundColor(.white)
-                            }
+                        HStack(spacing: 9) {
+                            AppLogoView(size: 32)
 
                             VStack(alignment: .leading, spacing: 1) {
                                 Text("LocalCosmos")

@@ -19,7 +19,15 @@ mkdir -p "$RESOURCES_DIR"
 cp ".build/release/$APP_NAME" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
 
-# Create Info.plist
+# Copy icons & resources
+if [ -f "Assets/AppIcon.icns" ]; then
+    cp "Assets/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+fi
+if [ -f "Assets/app_icon.png" ]; then
+    cp "Assets/app_icon.png" "$RESOURCES_DIR/app_icon.png"
+fi
+
+# Create Info.plist with AppIcon
 cat <<EOF > "$CONTENTS_DIR/Info.plist"
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -41,6 +49,8 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
     <string>1.0.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>
@@ -51,4 +61,4 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
 </plist>
 EOF
 
-echo "✨ Build succeeded! $BUNDLE_DIR is ready."
+echo "✨ Build succeeded! $BUNDLE_DIR is ready with Neon Atomic icon."
