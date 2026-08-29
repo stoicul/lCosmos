@@ -1,23 +1,11 @@
 import SwiftUI
 
 public enum CosmosTheme {
-    // Refined Developer Palette: Electric Teal Mint & Deep Sapphire Blue
-    public static let mintTeal = Color(red: 0.0, green: 0.96, blue: 0.63) // #00F5A0
-    public static let sapphireBlue = Color(red: 0.22, green: 0.51, blue: 0.96) // #3B82F6
-    public static let deepIndigo = Color(red: 0.31, green: 0.27, blue: 0.90) // #4F46E5
+    // Solid, Flat Tech Palette (Zero Neon, Zero Gradients)
+    public static let techTeal = Color(red: 0.06, green: 0.70, blue: 0.55) // #0FB58D Crisp Solid Teal
+    public static let deepNavy = Color(red: 0.10, green: 0.18, blue: 0.36) // #1A2E5C Solid Navy
+    public static let slateBlue = Color(red: 0.25, green: 0.45, blue: 0.85) // #4073D9 Solid Slate Blue
     public static let darkSurface = Color(red: 0.09, green: 0.10, blue: 0.14)
-    public static let darkCard = Color(red: 0.13, green: 0.14, blue: 0.20)
-    public static let subtleBorder = Color(red: 0.0, green: 0.96, blue: 0.63).opacity(0.25)
-
-    public static let brandGradient = LinearGradient(
-        colors: [mintTeal, sapphireBlue],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-
-    public static let accentGradient = LinearGradient(
-        colors: [mintTeal, sapphireBlue, deepIndigo],
-        startPoint: .leading,
-        endPoint: .trailing
-    )
+    public static let cardSurface = Color(red: 0.13, green: 0.14, blue: 0.19)
+    public static let solidBorder = Color.primary.opacity(0.14)
 }

@@ -59,20 +59,14 @@ public struct DashboardView: View {
                 // Branded Header & Search Bar
                 VStack(spacing: 10) {
                     HStack(spacing: 14) {
-                        // Floating Transparent Minimalist Orbit Socket Logo (Option C)
+                        // Floating Transparent Variant A Logo (Flat Solid)
                         HStack(spacing: 10) {
                             AppLogoView(size: 34)
 
                             VStack(alignment: .leading, spacing: 1) {
                                 Text("LocalCosmos")
-                                    .font(.system(size: 16, weight: .heavy, design: .rounded))
-                                    .foregroundStyle(
-                                        LinearGradient(
-                                            colors: [CosmosTheme.mintTeal, CosmosTheme.sapphireBlue],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                    )
+                                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                                    .foregroundColor(CosmosTheme.techTeal)
                                 Text("Port & Process Inspector")
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundColor(.secondary)
@@ -81,10 +75,10 @@ public struct DashboardView: View {
 
                         Spacer()
 
-                        // Mint/Sapphire accented Search Field
+                        // Solid Clean Search Field
                         HStack(spacing: 6) {
                             Image(systemName: "magnifyingglass")
-                                .foregroundColor(CosmosTheme.mintTeal.opacity(0.85))
+                                .foregroundColor(CosmosTheme.techTeal)
                                 .font(.system(size: 12))
                             TextField("Search port, service, PID, or command...", text: $appState.searchQuery)
                                 .textFieldStyle(.plain)
@@ -105,7 +99,7 @@ public struct DashboardView: View {
                         .cornerRadius(8)
                         .overlay(
                             RoundedRectangle(cornerRadius: 8)
-                                .strokeBorder(CosmosTheme.mintTeal.opacity(0.25), lineWidth: 1)
+                                .strokeBorder(CosmosTheme.solidBorder, lineWidth: 1)
                         )
                         .frame(maxWidth: 300)
 
@@ -128,7 +122,7 @@ public struct DashboardView: View {
                         } label: {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(CosmosTheme.mintTeal)
+                                .foregroundColor(CosmosTheme.techTeal)
                                 .rotationEffect(.degrees(appState.isLoading ? 360 : 0))
                                 .animation(appState.isLoading ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: appState.isLoading)
                         }
@@ -271,7 +265,7 @@ public struct DashboardView: View {
                     if let msg = appState.statusMessage {
                         Text(msg)
                             .font(.caption.bold())
-                            .foregroundColor(CosmosTheme.mintTeal)
+                            .foregroundColor(CosmosTheme.techTeal)
                             .transition(.opacity)
                     } else {
                         Text("Total Memory: \(appState.formattedTotalMemory)")

@@ -1,50 +1,42 @@
 import SwiftUI
 import AppKit
 
-struct RenderOptionCLogoView: View {
+struct RenderVariantALogoView: View {
     let size: CGFloat
 
     var body: some View {
+        let lineWidth = size * 0.06
+        let teal = Color(red: 0.06, green: 0.70, blue: 0.55)
+        let navy = Color(red: 0.10, green: 0.18, blue: 0.36)
+
         ZStack {
-            // Glow layer
-            ZStack {
-                Circle()
-                    .stroke(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.065)
-                    .frame(width: size * 0.68, height: size * 0.68)
+            // 1. Solid Outer Orbital Ring
+            Ellipse()
+                .stroke(teal, lineWidth: lineWidth)
+                .frame(width: size * 0.98, height: size * 0.44)
+                .rotationEffect(.degrees(-30))
 
-                Ellipse()
-                    .stroke(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.065)
-                    .frame(width: size * 0.98, height: size * 0.38)
-                    .rotationEffect(.degrees(-35))
+            // 2. Solid Central Planetary Disc (Concentric Rings)
+            Circle()
+                .stroke(navy, lineWidth: lineWidth * 1.3)
+                .frame(width: size * 0.64, height: size * 0.64)
 
-                RoundedRectangle(cornerRadius: size * 0.04)
-                    .stroke(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.055)
-                    .frame(width: size * 0.32, height: size * 0.28)
-            }
-            .blur(radius: size * 0.08)
+            Circle()
+                .stroke(teal, lineWidth: lineWidth * 0.9)
+                .frame(width: size * 0.50, height: size * 0.50)
 
-            // Crisp Foreground
-            ZStack {
-                Circle()
-                    .stroke(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.055)
-                    .frame(width: size * 0.68, height: size * 0.68)
-
-                Ellipse()
-                    .stroke(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.055)
-                    .frame(width: size * 0.98, height: size * 0.38)
-                    .rotationEffect(.degrees(-35))
-
-                RoundedRectangle(cornerRadius: size * 0.04)
-                    .stroke(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.045)
-                    .frame(width: size * 0.32, height: size * 0.28)
-
-                HStack(spacing: size * 0.045) {
-                    Rectangle().frame(width: size * 0.03, height: size * 0.12)
-                    Rectangle().frame(width: size * 0.03, height: size * 0.12)
-                    Rectangle().frame(width: size * 0.03, height: size * 0.12)
+            // 3. Port Socket Base & 4 Pins
+            VStack(spacing: size * 0.02) {
+                HStack(spacing: size * 0.035) {
+                    Capsule().fill(teal).frame(width: lineWidth * 0.8, height: size * 0.11)
+                    Capsule().fill(teal).frame(width: lineWidth * 0.8, height: size * 0.11)
+                    Capsule().fill(teal).frame(width: lineWidth * 0.8, height: size * 0.11)
+                    Capsule().fill(teal).frame(width: lineWidth * 0.8, height: size * 0.11)
                 }
-                .foregroundStyle(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .offset(y: -size * 0.03)
+
+                RoundedRectangle(cornerRadius: size * 0.02)
+                    .fill(navy)
+                    .frame(width: size * 0.24, height: size * 0.09)
             }
         }
         .frame(width: size, height: size)
@@ -53,7 +45,7 @@ struct RenderOptionCLogoView: View {
 }
 
 func renderToPNG(size: CGFloat, targetPath: String) {
-    let view = NSHostingView(rootView: RenderOptionCLogoView(size: size))
+    let view = NSHostingView(rootView: RenderVariantALogoView(size: size))
     view.frame = CGRect(x: 0, y: 0, width: size, height: size)
 
     guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
@@ -83,4 +75,4 @@ for (name, s) in sizes {
 }
 
 renderToPNG(size: 256, targetPath: "Assets/app_icon.png")
-print("✅ Option C Minimalist Orbit Socket icons generated!")
+print("✅ Variant A Flat Solid Orbital Port Node icons generated!")

@@ -6,19 +6,13 @@ public struct MenuBarPopupView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            // Header with floating transparent Option C Logo and title
+            // Header with floating transparent Variant A Logo and title
             HStack(spacing: 8) {
                 AppLogoView(size: 24)
 
                 Text("LocalCosmos")
-                    .font(.system(size: 14, weight: .heavy, design: .rounded))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [CosmosTheme.mintTeal, CosmosTheme.sapphireBlue],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundColor(CosmosTheme.techTeal)
 
                 Spacer()
 
@@ -34,7 +28,7 @@ public struct MenuBarPopupView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(CosmosTheme.mintTeal)
+                        .foregroundColor(CosmosTheme.techTeal)
                         .rotationEffect(.degrees(appState.isLoading ? 360 : 0))
                         .animation(appState.isLoading ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: appState.isLoading)
                 }
@@ -48,7 +42,7 @@ public struct MenuBarPopupView: View {
             // Search Bar
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundColor(CosmosTheme.mintTeal.opacity(0.85))
+                    .foregroundColor(CosmosTheme.techTeal)
                     .font(.system(size: 11))
                 TextField("Filter by port, app, or PID...", text: $appState.searchQuery)
                     .textFieldStyle(.plain)
@@ -70,7 +64,7 @@ public struct MenuBarPopupView: View {
             .cornerRadius(7)
             .overlay(
                 RoundedRectangle(cornerRadius: 7)
-                    .strokeBorder(CosmosTheme.mintTeal.opacity(0.2), lineWidth: 1)
+                    .strokeBorder(CosmosTheme.solidBorder, lineWidth: 1)
             )
             .padding(.horizontal, 10)
             .padding(.bottom, 6)
@@ -146,7 +140,7 @@ public struct MenuBarPopupView: View {
                     }
                     .font(.system(size: 11, weight: .semibold))
                     .buttonStyle(.plain)
-                    .foregroundColor(CosmosTheme.mintTeal)
+                    .foregroundColor(CosmosTheme.techTeal)
                 }
 
                 Button("Quit") {
