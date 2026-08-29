@@ -7,8 +7,12 @@ struct RenderMinimalistOrbitalLogoView: View {
     var body: some View {
         let strokeWidth = size * 0.08
         let orbitWidth = size * 0.045
+        let dotSize = size * 0.11
         let royalBlue = Color(red: 0.14, green: 0.39, blue: 0.92)
         let charcoal = Color(red: 0.08, green: 0.10, blue: 0.16)
+        let green = Color(red: 0.06, green: 0.78, blue: 0.50)
+        let amber = Color(red: 0.96, green: 0.62, blue: 0.07)
+        let blue = Color(red: 0.20, green: 0.55, blue: 0.98)
 
         ZStack {
             // 1. Planetary Orbit Ellipse (Royal Blue)
@@ -20,7 +24,7 @@ struct RenderMinimalistOrbitalLogoView: View {
             // 2. Central Cosmos Ring
             Circle()
                 .stroke(charcoal, lineWidth: strokeWidth)
-                .frame(width: size * 0.66, height: size * 0.66)
+                .frame(width: size * 0.68, height: size * 0.68)
 
             // 3. Port Socket Cut-out Notch
             VStack(spacing: size * 0.04) {
@@ -32,7 +36,15 @@ struct RenderMinimalistOrbitalLogoView: View {
                     .frame(width: strokeWidth * 0.9, height: size * 0.14)
             }
             .rotationEffect(.degrees(45))
-            .offset(x: size * 0.20, y: size * 0.20)
+            .offset(x: size * 0.21, y: size * 0.21)
+
+            // 4. Center 3 Network State Dots
+            HStack(spacing: size * 0.065) {
+                Circle().fill(green).frame(width: dotSize, height: dotSize)
+                Circle().fill(amber).frame(width: dotSize, height: dotSize)
+                Circle().fill(blue).frame(width: dotSize, height: dotSize)
+            }
+            .offset(x: -size * 0.02, y: -size * 0.02)
         }
         .frame(width: size, height: size)
         .background(Color.clear)
@@ -70,4 +82,4 @@ for (name, s) in sizes {
 }
 
 renderToPNG(size: 256, targetPath: "Assets/app_icon.png")
-print("✅ Minimalist Orbital icons generated!")
+print("✅ Minimalist Orbital icons with 3 Network State Dots generated!")
