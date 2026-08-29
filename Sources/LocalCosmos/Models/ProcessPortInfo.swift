@@ -115,4 +115,46 @@ public struct ProcessPortInfo: Identifiable, Hashable, Codable {
     public var isSystemDaemon: Bool {
         category == .system || user == "root" || executablePath.hasPrefix("/System/") || executablePath.hasPrefix("/usr/libexec/")
     }
+
+    /// Derives the high-level application or project folder name from binary / commandline paths
+    public var derivedAppName: String {
+        let fullTarget = executablePath.isEmpty ? commandLine : executablePath
+        if let appRange = fullTarget.range(of: "[^/\\s]+\\.app", options: .regularExpression) {
+            let appName = String(fullTarget[appRange])
+            return appName.replacingOccurrences(of: ".app", with: "")
+        }
+
+        if !commandLine.isEmpty {
+            let components = commandLine.components(separatedBy: " ")
+            for comp in components {
+                if comp.hasPrefix("/") && !comp.hasPrefix("/usr/") && !comp.hasPrefix("/System/") && !comp.hasPrefix("/bin/") && !comp.hasPrefix("/opt/homebrew/") {
+                    let url = URL(fileURLWithPath: comp)
+                    let folder = url.deletingLastPathComponent().lastPathComponent
+                    if !folder.isEmpty && folder != "/" && folder != "Users" && folder != "bin" {
+                        return "\(folder) (\(processName))"
+                    }
+                }
+            }
+        }
+
+        return serviceName.isEmpty ? processName : serviceName
+    }
+
+    /// Rich tooltip information on hover
+    public var tooltipText: String {
+        var lines: [String] = []
+        lines.append("📦 App: \(derivedAppName)")
+        if !executablePath.isEmpty {
+            lines.append("📍 Binary: \(executablePath)")
+        }
+        if !commandLine.isEmpty && commandLine != executablePath {
+            let truncatedCmd = commandLine.count > 140 ? String(commandLine.prefix(140)) + "..." : commandLine
+            lines.append("⚡️ Command: \(truncatedCmd)")
+        }
+        lines.append("🔢 PID: \(pid) • Port: \(port) (\(transportProtocol))")
+        if memoryBytes > 0 {
+            lines.append("📊 Memory: \(formattedMemory) • CPU: \(String(format: "%.1f%%", cpuPercentage))")
+        }
+        return lines.joined(separator: "\n")
+    }
 }

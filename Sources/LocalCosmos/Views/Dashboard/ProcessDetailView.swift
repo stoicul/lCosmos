@@ -7,22 +7,24 @@ public struct ProcessDetailView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                // Header with Port & Service Name
+                // Header with Port, App Name, and Close Button
                 HStack(spacing: 12) {
                     Text("\(process.port)")
-                        .font(.system(size: 24, weight: .bold, design: .monospaced))
+                        .font(.system(size: 22, weight: .bold, design: .monospaced))
                         .foregroundColor(process.category.color)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
                         .background(process.category.color.opacity(0.15))
                         .cornerRadius(8)
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(process.serviceName)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(process.derivedAppName)
                             .font(.title3.bold())
-                        Text(process.serviceDescription.isEmpty ? "Local Port Listener" : process.serviceDescription)
+                            .lineLimit(1)
+                        Text(process.serviceDescription.isEmpty ? process.serviceName : process.serviceDescription)
                             .font(.subheadline)
                             .foregroundColor(.secondary)
+                            .lineLimit(1)
                     }
 
                     Spacer()
@@ -31,15 +33,29 @@ public struct ProcessDetailView: View {
                     Button {
                         appState.openInBrowser(info: process)
                     } label: {
-                        Label("Open in Browser", systemImage: "globe")
+                        Image(systemName: "globe")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.bordered)
+                    .help("Open in Browser")
+
+                    // Close Panel Button
+                    Button {
+                        appState.selectedProcess = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 16))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Close details panel (Esc)")
+                    .keyboardShortcut(.escape, modifiers: [])
                 }
 
                 Divider()
 
                 // Key Info Grid
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                    DetailCard(title: "App / Component", value: process.derivedAppName, icon: "app.dashed")
                     DetailCard(title: "Process Name", value: process.processName, icon: "gearshape")
                     DetailCard(title: "PID", value: "\(process.pid)", icon: "number")
                     DetailCard(title: "Current Memory (RSS)", value: process.formattedMemory, icon: "memorychip")
@@ -47,7 +63,6 @@ public struct ProcessDetailView: View {
                     DetailCard(title: "Local Address", value: "\(process.localAddress):\(process.port)", icon: "network")
                     DetailCard(title: "Protocol / IP", value: "\(process.transportProtocol) (\(process.ipVersion))", icon: "arrow.triangle.swap")
                     DetailCard(title: "Category", value: process.category.rawValue, icon: process.category.iconName)
-                    DetailCard(title: "User Account", value: process.user.isEmpty ? "Current User" : process.user, icon: "person")
                 }
 
                 // Rolling Average & Peak Consumption Section
