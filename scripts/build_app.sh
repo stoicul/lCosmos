@@ -57,8 +57,14 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
     <true/>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
+    <key>NSUserNotificationAlertStyle</key>
+    <string>alert</string>
 </dict>
 </plist>
 EOF
+
+# Ad-hoc sign the app bundle for macOS notification permissions
+echo "🔏 Code signing $BUNDLE_DIR..."
+codesign --force --deep --sign - "$BUNDLE_DIR"
 
 echo "✨ Build succeeded! $BUNDLE_DIR is ready with Neon Atomic icon."

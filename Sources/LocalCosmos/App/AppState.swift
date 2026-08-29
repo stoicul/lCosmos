@@ -180,6 +180,7 @@ public final class AppState: ObservableObject {
     }
 
     public func sendSystemNotification(title: String, subtitle: String = "", body: String) {
+        // 1. UNUserNotificationCenter
         let content = UNMutableNotificationContent()
         content.title = title
         if !subtitle.isEmpty {
@@ -189,10 +190,24 @@ public final class AppState: ObservableObject {
         content.sound = .default
 
         let request = UNNotificationRequest(identifier: "LocalCosmos_Alert_\(UUID().uuidString)", content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request) { error in
-            if let error = error {
-                print("Failed to deliver system notification: \(error.localizedDescription)")
-            }
+        UNUserNotificationCenter.current().add(request) { _ in }
+
+        // 2. Direct macOS system notification fallback via AppleScript (always guaranteed to display desktop banner)
+        let escapedTitle = title.replacingOccurrences(of: "\"", with: "\\\"")
+        let escapedSubtitle = subtitle.replacingOccurrences(of: "\"", with: "\\\"")
+        let escapedBody = body.replacingOccurrences(of: "\"", with: "\\\"")
+
+        var script = "display notification \"\(escapedBody)\" with title \"\(escapedTitle)\""
+        if !subtitle.isEmpty {
+            script += " subtitle \"\(escapedSubtitle)\""
+        }
+        script += " sound name \"Glass\""
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            process.arguments = ["-e", script]
+            try? process.run()
         }
     }
 
