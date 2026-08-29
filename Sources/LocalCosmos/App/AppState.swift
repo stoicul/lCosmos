@@ -130,35 +130,45 @@ public final class AppState: ObservableObject {
             let isHighCPU = proc.cpuPercentage >= cpuAlertThreshold
 
             if isHighMemory || isHighCPU {
-                // Cooldown: alert at most once per 3 minutes per PID
-                if let lastAlert = lastNotifiedTimes[proc.pid], now.timeIntervalSince(lastAlert) < 180 {
+                // Cooldown: alert at most once per 2 minutes per PID
+                if let lastAlert = lastNotifiedTimes[proc.pid], now.timeIntervalSince(lastAlert) < 120 {
                     continue
                 }
 
                 lastNotifiedTimes[proc.pid] = now
                 var reasons: [String] = []
-                if isHighMemory { reasons.append(proc.formattedMemory) }
                 if isHighCPU { reasons.append(String(format: "%.1f%% CPU", proc.cpuPercentage)) }
+                if isHighMemory { reasons.append(proc.formattedMemory) }
                 let reasonText = reasons.joined(separator: ", ")
 
-                let alertMsg = "\(proc.serviceName) (PID \(proc.pid)) is consuming \(reasonText)"
+                let alertMsg = "\(proc.displayTitle) (PID \(proc.pid)) is consuming \(reasonText)"
                 self.recentHighUsageAlert = alertMsg
-                self.showStatus("⚠️ High Usage: \(alertMsg)")
+                self.showStatus("🚨 Critical: \(alertMsg)")
 
-                sendNotification(title: "⚠️ High Resource Usage: \(proc.serviceName)",
-                                 body: "PID \(proc.pid) on port \(proc.port) is consuming \(reasonText). Click to inspect or kill.")
+                sendSystemNotification(
+                    title: "🚨 Critical System Resource Alert: \(proc.displayTitle)",
+                    subtitle: "Process PID \(proc.pid) is consuming heavy system resources",
+                    body: "\(reasonText) • Port \(proc.port)\nClick to inspect or terminate."
+                )
             }
         }
     }
 
-    private func sendNotification(title: String, body: String) {
+    public func sendSystemNotification(title: String, subtitle: String = "", body: String) {
         let content = UNMutableNotificationContent()
         content.title = title
+        if !subtitle.isEmpty {
+            content.subtitle = subtitle
+        }
         content.body = body
         content.sound = .default
 
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
+        let request = UNNotificationRequest(identifier: "LocalCosmos_Alert_\(UUID().uuidString)", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error = error {
+                print("Failed to deliver system notification: \(error.localizedDescription)")
+            }
+        }
     }
 
     public var filteredProcesses: [ProcessPortInfo] {

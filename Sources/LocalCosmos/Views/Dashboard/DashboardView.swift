@@ -78,6 +78,22 @@ public struct DashboardView: View {
                         Label("High Usage Alerts", systemImage: "bell.badge")
                     }
                     .toggleStyle(.switch)
+
+                    if appState.enableResourceAlerts {
+                        Button {
+                            appState.sendSystemNotification(
+                                title: "🚨 Critical System Alert (Test)",
+                                subtitle: "PID 37683 exceeded 80% CPU threshold",
+                                body: "Next.js • 92.4% CPU, 1.6 GB Memory\nClick to inspect or terminate."
+                            )
+                        } label: {
+                            Label("Test System Alert", systemImage: "bell.and.waveform")
+                                .font(.caption)
+                                .foregroundColor(CosmosTheme.royalBlue)
+                        }
+                        .buttonStyle(.borderless)
+                        .padding(.vertical, 2)
+                    }
                 }
             }
             .listStyle(.sidebar)

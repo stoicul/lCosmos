@@ -1,9 +1,10 @@
 import SwiftUI
 import AppKit
 import Combine
+import UserNotifications
 
 @MainActor
-public final class AppDelegate: NSObject, NSApplicationDelegate {
+public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     public var statusItem: NSStatusItem?
     public var popover: NSPopover?
     public var mainWindow: NSWindow?
@@ -12,11 +13,45 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
 
-        // 1. Setup Status Bar Menu Item with matching Minimalist Orbital vector logo
+        // 1. Setup UNUserNotificationCenter delegate and authorization for desktop alerts
+        setupNotificationCenter()
+
+        // 2. Setup Status Bar Menu Item with matching Minimalist Orbital vector logo
         setupStatusBarItem()
 
-        // 2. Open and focus the Main Dashboard Window on launch
+        // 3. Open and focus the Main Dashboard Window on launch
         showMainWindow()
+    }
+
+    private func setupNotificationCenter() {
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
+            if let error = error {
+                print("Notification auth error: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    // Displays native notification banner even when app is active/focused or in background
+    nonisolated public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound, .badge, .list])
+    }
+
+    // Handles clicking on the system notification outside the app
+    nonisolated public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        Task { @MainActor in
+            showMainWindow()
+        }
+        completionHandler()
     }
 
     public func showMainWindow() {
