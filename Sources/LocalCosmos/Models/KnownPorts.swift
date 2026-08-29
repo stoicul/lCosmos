@@ -16,31 +16,42 @@ public struct KnownPortDetail {
 
 public enum KnownPortsRegistry {
     public static let portMap: [Int: KnownPortDetail] = [
+        // AI & Machine Learning Services
+        11434: KnownPortDetail(name: "Ollama LLM Server", category: .ai, description: "Local LLM inference server (Llama 3, Mistral, Gemma, DeepSeek)"),
+        1234: KnownPortDetail(name: "LM Studio Server", category: .ai, description: "LM Studio local OpenAI-compatible inference server"),
+        8188: KnownPortDetail(name: "ComfyUI", category: .ai, description: "Generative AI node-based diffusion workflow engine"),
+        7860: KnownPortDetail(name: "Gradio / Stable Diffusion", category: .ai, description: "Gradio WebUI, Automatic1111, Text-Generation-WebUI"),
+        7861: KnownPortDetail(name: "Gradio / SD Forge (Alt)", category: .ai, description: "Secondary Gradio interface or Stable Diffusion Forge"),
+        6333: KnownPortDetail(name: "Qdrant Vector DB (HTTP)", category: .ai, description: "Vector database for AI embeddings and RAG search"),
+        6334: KnownPortDetail(name: "Qdrant Vector DB (gRPC)", category: .ai, description: "High-performance gRPC vector database endpoint", defaultProtocol: "grpc"),
+        19530: KnownPortDetail(name: "Milvus Vector Database", category: .ai, description: "Distributed vector database for AI similarity search", defaultProtocol: "tcp"),
+        1337: KnownPortDetail(name: "Jan AI / Local LLM", category: .ai, description: "Jan.ai local conversational AI assistant"),
+        8080: KnownPortDetail(name: "HTTP Dev / Web / LocalAI", category: .web, description: "Common HTTP web server, LocalAI, Spring Boot"),
+        5005: KnownPortDetail(name: "Rasa / Langflow / Debugger", category: .backend, description: "Rasa conversational AI or Langflow endpoint"),
+
         // Web & Frontend Dev
-        3000: KnownPortDetail(name: "Next.js / React / Node", category: .web, description: "Common default port for Next.js, Create React App, Grafana, Ruby on Rails"),
-        3001: KnownPortDetail(name: "Dev Server (Secondary)", category: .web, description: "Alternative web dev port / Storybook / Node server"),
+        3000: KnownPortDetail(name: "Next.js / React / Node", category: .web, description: "Common default port for Next.js, Create React App, Open WebUI"),
+        3001: KnownPortDetail(name: "Dev Server (Secondary)", category: .web, description: "Alternative web dev port / Storybook / Flowise"),
         3002: KnownPortDetail(name: "Dev Server (Secondary)", category: .web, description: "Alternative web dev port"),
         4200: KnownPortDetail(name: "Angular CLI", category: .web, description: "Default development server for Angular applications"),
         5173: KnownPortDetail(name: "Vite Dev Server", category: .web, description: "Default port for Vite (Vue, React, Svelte, Solid)"),
         5174: KnownPortDetail(name: "Vite Dev Server (Secondary)", category: .web, description: "Alternative port for Vite"),
-        8080: KnownPortDetail(name: "HTTP Dev / Web Server", category: .web, description: "Common HTTP web server, Tomcat, Spring Boot, Vue CLI"),
-        8000: KnownPortDetail(name: "Python / Django / FastAPI", category: .backend, description: "Default port for Django runserver, Python http.server, Uvicorn"),
+        8000: KnownPortDetail(name: "Python / Django / FastAPI", category: .backend, description: "Default port for Django, FastAPI, vLLM, ChromaDB"),
         8008: KnownPortDetail(name: "HTTP Alternate", category: .web, description: "Alternative HTTP server port"),
-        8888: KnownPortDetail(name: "Jupyter Notebook / Web", category: .web, description: "Jupyter Notebook or MAMP local web server"),
+        8888: KnownPortDetail(name: "Jupyter Notebook / Web", category: .ai, description: "Jupyter Notebook / AI data science environment"),
         9000: KnownPortDetail(name: "SonarQube / PHP-FPM / MinIO", category: .backend, description: "SonarQube dashboard or PHP-FPM / MinIO"),
         4321: KnownPortDetail(name: "Astro Dev Server", category: .web, description: "Default development server for Astro web framework"),
-        6006: KnownPortDetail(name: "Storybook / TensorBoard", category: .web, description: "Component UI workshop or TensorBoard"),
+        6006: KnownPortDetail(name: "Storybook / TensorBoard", category: .ai, description: "Component UI workshop or ML TensorBoard dashboard"),
 
         // Backend & API
         4000: KnownPortDetail(name: "Phoenix / GraphQL / Jekyll", category: .backend, description: "Elixir Phoenix, Apollo GraphQL server, or Jekyll"),
         5000: KnownPortDetail(name: "Flask / AirPlay Receiver", category: .backend, description: "Python Flask default or macOS AirPlay Receiver"),
-        5001: KnownPortDetail(name: "Flask / Backend Alt", category: .backend, description: "Flask alternative dev server or Synology DSM"),
-        5005: KnownPortDetail(name: "Rasa / Java Debugger", category: .backend, description: "Rasa AI server or JVM remote debug port"),
+        5001: KnownPortDetail(name: "Flask / KoboldAI (Alt)", category: .backend, description: "Flask alternative dev server or KoboldCPP"),
         8081: KnownPortDetail(name: "React Native Metro / Spring", category: .backend, description: "React Native Metro bundler or secondary Spring Boot"),
         8088: KnownPortDetail(name: "Backend Service / Ngrok", category: .backend, description: "Alternative HTTP backend service or Ngrok inspection"),
         8090: KnownPortDetail(name: "Backend Service", category: .backend, description: "Alternative HTTP backend service / Confluence"),
 
-        // Databases & Caches
+        // Databases & Caches & Vectors
         5432: KnownPortDetail(name: "PostgreSQL Database", category: .database, description: "Default port for PostgreSQL relational database server", defaultProtocol: "tcp"),
         5433: KnownPortDetail(name: "PostgreSQL (Secondary)", category: .database, description: "Secondary PostgreSQL database instance", defaultProtocol: "tcp"),
         3306: KnownPortDetail(name: "MySQL / MariaDB Database", category: .database, description: "Default port for MySQL / MariaDB server", defaultProtocol: "tcp"),
@@ -96,7 +107,51 @@ public enum KnownPortsRegistry {
         let lowerName = processName.lowercased()
         let lowerCmd = commandLine.lowercased()
 
-        // 1. Check process name / command line keywords first for accurate dev recognition
+        // 1. AI & Machine Learning Models detection (high priority)
+        if lowerName.contains("ollama") || lowerCmd.contains("ollama") {
+            return ("Ollama LLM Engine", .ai, "Local LLM runner serving models via REST API")
+        }
+        if lowerName.contains("lmstudio") || lowerCmd.contains("lm studio") || lowerCmd.contains("lms") {
+            return ("LM Studio Server", .ai, "Local LLM runner with OpenAI-compatible API")
+        }
+        if lowerName.contains("comfyui") || lowerCmd.contains("comfyui") || lowerCmd.contains("main.py --listen") && lowerCmd.contains("comfy") {
+            return ("ComfyUI", .ai, "Generative AI diffusion graph workstation")
+        }
+        if lowerCmd.contains("stable-diffusion") || lowerCmd.contains("automatic1111") || lowerCmd.contains("webui.sh") || lowerCmd.contains("forge") && lowerCmd.contains("webui") {
+            return ("Stable Diffusion WebUI", .ai, "Image generation model web server")
+        }
+        if lowerName.contains("llama-server") || lowerCmd.contains("llama-server") || lowerCmd.contains("llama.cpp") {
+            return ("llama.cpp Server", .ai, "High-performance C++ LLM inference engine")
+        }
+        if lowerCmd.contains("vllm") || lowerName.contains("vllm") {
+            return ("vLLM Inference Server", .ai, "High-throughput LLM serving engine")
+        }
+        if lowerCmd.contains("mlx_lm") || lowerCmd.contains("mlx-lm") || lowerCmd.contains("mlx.server") {
+            return ("Apple MLX LLM Server", .ai, "Apple Silicon native MLX model inference engine")
+        }
+        if lowerCmd.contains("chroma") || lowerName.contains("chroma") {
+            return ("ChromaDB Vector DB", .ai, "AI vector database for document embeddings")
+        }
+        if lowerName.contains("qdrant") || lowerCmd.contains("qdrant") {
+            return ("Qdrant Vector DB", .ai, "Vector search engine for embeddings and RAG")
+        }
+        if lowerCmd.contains("open-webui") || lowerCmd.contains("open_webui") {
+            return ("Open WebUI", .ai, "User interface for local and cloud LLMs")
+        }
+        if lowerCmd.contains("langflow") || lowerCmd.contains("flowise") {
+            return ("Langflow / Flowise", .ai, "Visual AI agent and RAG workflow builder")
+        }
+        if lowerCmd.contains("whisper") || lowerCmd.contains("faster-whisper") {
+            return ("Whisper AI Audio Server", .ai, "Local speech-to-text transcription engine")
+        }
+        if lowerCmd.contains("tensorboard") {
+            return ("TensorBoard", .ai, "Machine learning experiment visualizer")
+        }
+        if lowerCmd.contains("jupyter") {
+            return ("Jupyter Notebook", .ai, "AI / Data science interactive notebook")
+        }
+
+        // 2. Web & Frontend Dev
         if lowerCmd.contains("next") || lowerCmd.contains("vite") || lowerCmd.contains("webpack") || lowerCmd.contains("astro") || lowerCmd.contains("nuxt") || lowerCmd.contains("remix") || lowerCmd.contains("svelte") {
             let tool = if lowerCmd.contains("next") { "Next.js" }
                 else if lowerCmd.contains("vite") { "Vite Dev Server" }
@@ -107,6 +162,7 @@ public enum KnownPortsRegistry {
             return (tool, .web, "Local frontend application dev server")
         }
 
+        // 3. Containers & Virtualization
         if lowerName.contains("docker") || lowerCmd.contains("docker") || lowerName.contains("orbstack") || lowerCmd.contains("orbstack") || lowerName.contains("containerd") || lowerName.contains("k3s") || lowerName.contains("kube") {
             let containerTool = if lowerName.contains("orbstack") || lowerCmd.contains("orbstack") { "OrbStack" }
                 else if lowerName.contains("docker") || lowerCmd.contains("docker") { "Docker Container" }
@@ -114,6 +170,7 @@ public enum KnownPortsRegistry {
             return (containerTool, .container, "Virtualization or containerized service port forwarding")
         }
 
+        // 4. Databases
         if lowerName.contains("postgres") || lowerCmd.contains("postgres") {
             return ("PostgreSQL Server", .database, "PostgreSQL database server")
         }
@@ -127,6 +184,7 @@ public enum KnownPortsRegistry {
             return ("MongoDB Server", .database, "NoSQL document database server")
         }
 
+        // 5. Tunnels & Proxies
         if lowerName.contains("cloudflared") || lowerCmd.contains("cloudflared") {
             return ("Cloudflare Tunnel", .tunnel, "Secure Cloudflare tunnel connection")
         }
@@ -140,6 +198,7 @@ public enum KnownPortsRegistry {
             return ("Nginx Reverse Proxy", .tunnel, "High performance web server & reverse proxy")
         }
 
+        // 6. Backend runtimes & frameworks
         if lowerName.contains("python") || lowerCmd.contains("uvicorn") || lowerCmd.contains("gunicorn") || lowerCmd.contains("fastapi") || lowerCmd.contains("django") || lowerCmd.contains("flask") {
             let pyName = if lowerCmd.contains("uvicorn") { "FastAPI / Uvicorn" }
                 else if lowerCmd.contains("django") || lowerCmd.contains("manage.py") { "Django Server" }
@@ -169,12 +228,12 @@ public enum KnownPortsRegistry {
             return ("Rust Application", .backend, "Rust HTTP server")
         }
 
-        // 2. Check Port Registry
+        // 7. Check Port Registry Lookup
         if let known = portMap[port] {
             return (known.name, known.category, known.description)
         }
 
-        // 3. Fallback for system processes
+        // 8. Fallback for system daemons
         let systemNames = ["controlcenter", "launchd", "rapportd", "sharingd", "systemmanager", "identityservicesd", "mdnsresponder"]
         if systemNames.contains(where: { lowerName.contains($0) }) {
             return (processName, .system, "macOS system daemon")
