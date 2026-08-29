@@ -7,12 +7,15 @@ public struct DashboardView: View {
         self.appState = appState
     }
 
+    private let mainViews: [ServiceCategory] = [.all, .trackers, .topConsumers]
+    private let categoryViews: [ServiceCategory] = [.ai, .web, .backend, .database, .container, .tunnel, .system, .other]
+
     public var body: some View {
         NavigationSplitView {
-            // Sidebar with Categories & Filters
+            // Sidebar with Distinct Sections
             List(selection: $appState.selectedCategory) {
-                Section("Views & Categories") {
-                    ForEach(ServiceCategory.allCases) { category in
+                Section("Tools & Profiling") {
+                    ForEach(mainViews) { category in
                         NavigationLink(value: category) {
                             HStack(spacing: 8) {
                                 Image(systemName: category.iconName)
@@ -33,6 +36,30 @@ public struct DashboardView: View {
                             }
                             .padding(.vertical, 2)
                         }
+                        .tag(category)
+                    }
+                }
+
+                Section("Service Categories") {
+                    ForEach(categoryViews) { category in
+                        NavigationLink(value: category) {
+                            HStack(spacing: 8) {
+                                Image(systemName: category.iconName)
+                                    .foregroundColor(category.color)
+                                    .frame(width: 18)
+                                Text(category.rawValue)
+                                    .font(.system(size: 13, weight: appState.selectedCategory == category ? .semibold : .regular))
+                                Spacer()
+                                let count = countForCategory(category)
+                                if count > 0 {
+                                    Text("\(count)")
+                                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .tag(category)
                     }
                 }
 
@@ -55,7 +82,7 @@ public struct DashboardView: View {
             }
             .listStyle(.sidebar)
             .navigationTitle("LocalCosmos")
-            .frame(minWidth: 210, idealWidth: 230)
+            .frame(minWidth: 215, idealWidth: 235)
         } detail: {
             if appState.selectedCategory == .trackers {
                 // Dedicated Process Trackers & Profiler View
