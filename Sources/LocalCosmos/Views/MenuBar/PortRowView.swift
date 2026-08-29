@@ -23,7 +23,7 @@ public struct PortRowView: View {
                     .strokeBorder(process.category.color.opacity(0.3), lineWidth: 1)
             )
 
-            // Service & Process Info with Rich Tooltip
+            // Service & Process Info
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(process.derivedAppName)
@@ -70,7 +70,6 @@ public struct PortRowView: View {
                     }
                 }
             }
-            .help(process.tooltipText) // Tooltip with App name, executable path, commandline, port, PID, memory
 
             Spacer()
 
@@ -158,6 +157,8 @@ public struct PortRowView: View {
         .padding(.horizontal, 6)
         .background(isHovering ? Color.primary.opacity(0.04) : Color.clear)
         .cornerRadius(8)
+        .contentShape(Rectangle())
+        .help(process.tooltipText) // Tooltip on the entire row
         .onHover { hovering in
             isHovering = hovering
         }
