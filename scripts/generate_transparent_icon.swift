@@ -1,43 +1,38 @@
 import SwiftUI
 import AppKit
 
-struct RenderVariantALogoView: View {
+struct RenderMinimalistOrbitalLogoView: View {
     let size: CGFloat
 
     var body: some View {
-        let lineWidth = size * 0.06
-        let teal = Color(red: 0.06, green: 0.70, blue: 0.55)
-        let navy = Color(red: 0.10, green: 0.18, blue: 0.36)
+        let strokeWidth = size * 0.08
+        let orbitWidth = size * 0.045
+        let royalBlue = Color(red: 0.14, green: 0.39, blue: 0.92)
+        let charcoal = Color(red: 0.08, green: 0.10, blue: 0.16)
 
         ZStack {
-            // 1. Solid Outer Orbital Ring
+            // 1. Planetary Orbit Ellipse (Royal Blue)
             Ellipse()
-                .stroke(teal, lineWidth: lineWidth)
+                .stroke(royalBlue, lineWidth: orbitWidth)
                 .frame(width: size * 0.98, height: size * 0.44)
-                .rotationEffect(.degrees(-30))
+                .rotationEffect(.degrees(-32))
 
-            // 2. Solid Central Planetary Disc (Concentric Rings)
+            // 2. Central Cosmos Ring
             Circle()
-                .stroke(navy, lineWidth: lineWidth * 1.3)
-                .frame(width: size * 0.64, height: size * 0.64)
+                .stroke(charcoal, lineWidth: strokeWidth)
+                .frame(width: size * 0.66, height: size * 0.66)
 
-            Circle()
-                .stroke(teal, lineWidth: lineWidth * 0.9)
-                .frame(width: size * 0.50, height: size * 0.50)
-
-            // 3. Port Socket Base & 4 Pins
-            VStack(spacing: size * 0.02) {
-                HStack(spacing: size * 0.035) {
-                    Capsule().fill(teal).frame(width: lineWidth * 0.8, height: size * 0.11)
-                    Capsule().fill(teal).frame(width: lineWidth * 0.8, height: size * 0.11)
-                    Capsule().fill(teal).frame(width: lineWidth * 0.8, height: size * 0.11)
-                    Capsule().fill(teal).frame(width: lineWidth * 0.8, height: size * 0.11)
-                }
-
-                RoundedRectangle(cornerRadius: size * 0.02)
-                    .fill(navy)
-                    .frame(width: size * 0.24, height: size * 0.09)
+            // 3. Port Socket Cut-out Notch
+            VStack(spacing: size * 0.04) {
+                Rectangle()
+                    .fill(royalBlue)
+                    .frame(width: strokeWidth * 0.9, height: size * 0.14)
+                Rectangle()
+                    .fill(royalBlue)
+                    .frame(width: strokeWidth * 0.9, height: size * 0.14)
             }
+            .rotationEffect(.degrees(45))
+            .offset(x: size * 0.20, y: size * 0.20)
         }
         .frame(width: size, height: size)
         .background(Color.clear)
@@ -45,7 +40,7 @@ struct RenderVariantALogoView: View {
 }
 
 func renderToPNG(size: CGFloat, targetPath: String) {
-    let view = NSHostingView(rootView: RenderVariantALogoView(size: size))
+    let view = NSHostingView(rootView: RenderMinimalistOrbitalLogoView(size: size))
     view.frame = CGRect(x: 0, y: 0, width: size, height: size)
 
     guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
@@ -75,4 +70,4 @@ for (name, s) in sizes {
 }
 
 renderToPNG(size: 256, targetPath: "Assets/app_icon.png")
-print("✅ Variant A Flat Solid Orbital Port Node icons generated!")
+print("✅ Minimalist Orbital icons generated!")

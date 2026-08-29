@@ -1,9 +1,9 @@
 import SwiftUI
 
 public struct AppLogoView: View {
-    public var size: CGFloat = 32
+    public var size: CGFloat = 30
 
-    public init(size: CGFloat = 32) {
+    public init(size: CGFloat = 30) {
         self.size = size
     }
 
@@ -11,43 +11,36 @@ public struct AppLogoView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
-            let lineWidth = max(1.2, size * 0.06)
+            let strokeWidth = max(1.5, size * 0.08)
+            let orbitWidth = max(1.2, size * 0.045)
 
             ZStack {
-                // 1. Solid Outer Orbital Ring (Sweeping ellipse angled at -30 deg)
+                // 1. Razor-Thin Sweeping Planetary Orbit Ellipse (Royal Blue)
                 Ellipse()
-                    .stroke(CosmosTheme.techTeal, lineWidth: lineWidth)
+                    .stroke(CosmosTheme.royalBlue, lineWidth: orbitWidth)
                     .frame(width: w * 0.98, height: h * 0.44)
-                    .rotationEffect(.degrees(-30))
+                    .rotationEffect(.degrees(-32))
 
-                // 2. Solid Central Planetary Disc (Concentric Rings)
+                // 2. Bold Central Cosmos Ring (Solid Dark Slate)
                 Circle()
-                    .stroke(CosmosTheme.deepNavy, lineWidth: lineWidth * 1.3)
-                    .frame(width: w * 0.64, height: h * 0.64)
+                    .stroke(CosmosTheme.deepCharcoal, lineWidth: strokeWidth)
+                    .frame(width: w * 0.66, height: h * 0.66)
 
-                Circle()
-                    .stroke(CosmosTheme.techTeal, lineWidth: lineWidth * 0.9)
-                    .frame(width: w * 0.50, height: h * 0.50)
-
-                // 3. Port Socket Base & 4 Pins (Flat Solid Vector Geometry)
-                VStack(spacing: max(1.0, size * 0.02)) {
-                    // 4 Vertical Socket Pins
-                    HStack(spacing: max(1.5, size * 0.035)) {
-                        Capsule().fill(CosmosTheme.techTeal).frame(width: lineWidth * 0.8, height: h * 0.11)
-                        Capsule().fill(CosmosTheme.techTeal).frame(width: lineWidth * 0.8, height: h * 0.11)
-                        Capsule().fill(CosmosTheme.techTeal).frame(width: lineWidth * 0.8, height: h * 0.11)
-                        Capsule().fill(CosmosTheme.techTeal).frame(width: lineWidth * 0.8, height: h * 0.11)
-                    }
-
-                    // Lower Port Socket Housing
-                    RoundedRectangle(cornerRadius: max(1.0, size * 0.02))
-                        .fill(CosmosTheme.deepNavy)
-                        .frame(width: w * 0.24, height: h * 0.09)
+                // 3. Port Socket Cut-out Notch (Parallel pin notch at bottom right)
+                VStack(spacing: max(1.5, size * 0.04)) {
+                    Rectangle()
+                        .fill(CosmosTheme.royalBlue)
+                        .frame(width: max(1.5, strokeWidth * 0.9), height: h * 0.14)
+                    Rectangle()
+                        .fill(CosmosTheme.royalBlue)
+                        .frame(width: max(1.5, strokeWidth * 0.9), height: h * 0.14)
                 }
+                .rotationEffect(.degrees(45))
+                .offset(x: w * 0.20, y: h * 0.20)
             }
             .frame(width: w, height: h)
         }
         .frame(width: size, height: size)
-        .background(Color.clear) // Pure transparency
+        .background(Color.clear)
     }
 }

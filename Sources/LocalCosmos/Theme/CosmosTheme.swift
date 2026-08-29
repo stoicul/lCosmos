@@ -1,11 +1,9 @@
 import SwiftUI
 
 public enum CosmosTheme {
-    // Solid, Flat Tech Palette (Zero Neon, Zero Gradients)
-    public static let techTeal = Color(red: 0.06, green: 0.70, blue: 0.55) // #0FB58D Crisp Solid Teal
-    public static let deepNavy = Color(red: 0.10, green: 0.18, blue: 0.36) // #1A2E5C Solid Navy
-    public static let slateBlue = Color(red: 0.25, green: 0.45, blue: 0.85) // #4073D9 Solid Slate Blue
-    public static let darkSurface = Color(red: 0.09, green: 0.10, blue: 0.14)
-    public static let cardSurface = Color(red: 0.13, green: 0.14, blue: 0.19)
-    public static let solidBorder = Color.primary.opacity(0.14)
+    // Minimalist Orbital Palette: Royal Blue & Deep Charcoal
+    public static let royalBlue = Color(red: 0.14, green: 0.39, blue: 0.92) // #2563EB
+    public static let deepCharcoal = Color(red: 0.08, green: 0.10, blue: 0.16) // #141A29
+    public static let lightBlueAccent = Color(red: 0.23, green: 0.51, blue: 0.96) // #3B82F6
+    public static let subtleBorder = Color.primary.opacity(0.12)
 }

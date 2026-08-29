@@ -56,36 +56,62 @@ public struct DashboardView: View {
         } content: {
             // Main Content: List of Processes & Ports
             VStack(spacing: 0) {
-                // Clean Single-Line Top Bar (No text wrapping, generous layout)
-                VStack(spacing: 8) {
+                // 2-Line Header Layout
+                VStack(spacing: 10) {
+                    // Line 1: Logo, Brand Title, Category Tag, and Summary Stats
                     HStack(spacing: 12) {
-                        // Brand Logo & Title on a single line
-                        HStack(spacing: 8) {
-                            AppLogoView(size: 24)
+                        AppLogoView(size: 28)
 
-                            Text("LocalCosmos")
-                                .font(.system(size: 14, weight: .bold, design: .rounded))
-                                .foregroundColor(.primary)
-                                .fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 6) {
+                                Text("LocalCosmos")
+                                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                                    .foregroundColor(.primary)
 
-                            Text("•")
-                                .foregroundColor(.secondary.opacity(0.5))
-                                .font(.caption)
+                                Text("•")
+                                    .foregroundColor(.secondary.opacity(0.4))
+                                    .font(.caption)
 
-                            Text(appState.selectedCategory.rawValue)
-                                .font(.system(size: 12, weight: .medium))
+                                Text(appState.selectedCategory.rawValue)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(CosmosTheme.royalBlue)
+                            }
+
+                            Text("Port & Process Inspector")
+                                .font(.system(size: 10, weight: .medium))
                                 .foregroundColor(.secondary)
-                                .fixedSize(horizontal: true, vertical: false)
                         }
 
-                        Spacer(minLength: 16)
+                        Spacer()
 
-                        // Flexible Search Field
+                        // Quick summary pill
+                        HStack(spacing: 6) {
+                            Text("\(appState.filteredProcesses.count) ports")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.secondary)
+
+                            Text("•")
+                                .foregroundColor(.secondary.opacity(0.4))
+                                .font(.caption2)
+
+                            Text(appState.formattedTotalMemory)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.primary.opacity(0.04))
+                        .cornerRadius(6)
+                    }
+
+                    // Line 2: Search Bar, Auto-Refresh Picker, and Refresh Button
+                    HStack(spacing: 10) {
+                        // Full flexible search bar
                         HStack(spacing: 6) {
                             Image(systemName: "magnifyingglass")
                                 .foregroundColor(.secondary)
                                 .font(.system(size: 11))
-                            TextField("Search port, service, PID...", text: $appState.searchQuery)
+                            TextField("Search port, service name, PID, or command...", text: $appState.searchQuery)
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 11))
                             if !appState.searchQuery.isEmpty {
@@ -98,15 +124,14 @@ public struct DashboardView: View {
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
                         .background(Color.primary.opacity(0.04))
                         .cornerRadius(7)
                         .overlay(
                             RoundedRectangle(cornerRadius: 7)
                                 .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
                         )
-                        .frame(minWidth: 160, maxWidth: 260)
 
                         // Refresh Interval Picker
                         Picker("", selection: $appState.autoRefreshInterval) {
@@ -117,7 +142,7 @@ public struct DashboardView: View {
                             Text("Manual").tag(0.0)
                         }
                         .pickerStyle(.menu)
-                        .frame(width: 85)
+                        .frame(width: 88)
                         .onChange(of: appState.autoRefreshInterval) { _ in
                             appState.setupTimer()
                         }
@@ -128,6 +153,7 @@ public struct DashboardView: View {
                         } label: {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(CosmosTheme.royalBlue)
                                 .rotationEffect(.degrees(appState.isLoading ? 360 : 0))
                                 .animation(appState.isLoading ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: appState.isLoading)
                         }
@@ -136,14 +162,14 @@ public struct DashboardView: View {
                         .help("Refresh now")
                     }
 
-                    // Stability & Average Controls for Top 10 Consumers
+                    // Stability & Average Controls for Top 10 Consumers (if selected)
                     if appState.selectedCategory == .topConsumers {
                         HStack(spacing: 10) {
                             HStack(spacing: 5) {
                                 Image(systemName: "flame.fill")
                                     .foregroundColor(.red)
                                     .font(.caption2)
-                                Text("Top 10 Consumers")
+                                Text("Top 10 Resource Ranking")
                                     .font(.caption2.bold())
                             }
 
@@ -164,7 +190,7 @@ public struct DashboardView: View {
                             }
 
                             Toggle(isOn: $appState.liveTopConsumersUpdate) {
-                                Text("Live")
+                                Text("Live Updates")
                                     .font(.caption2)
                             }
                             .toggleStyle(.checkbox)
@@ -208,8 +234,8 @@ public struct DashboardView: View {
                         .cornerRadius(6)
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
                 .background(Color.primary.opacity(0.02))
 
                 Divider()
@@ -267,7 +293,7 @@ public struct DashboardView: View {
                     if let msg = appState.statusMessage {
                         Text(msg)
                             .font(.caption.bold())
-                            .foregroundColor(.accentColor)
+                            .foregroundColor(CosmosTheme.royalBlue)
                             .transition(.opacity)
                     } else {
                         Text("Total Memory: \(appState.formattedTotalMemory)")
@@ -279,7 +305,7 @@ public struct DashboardView: View {
                 .padding(.vertical, 6)
                 .background(Color.primary.opacity(0.02))
             }
-            .frame(minWidth: 400)
+            .frame(minWidth: 420)
         } detail: {
             if let selected = appState.selectedProcess {
                 ProcessDetailView(appState: appState, process: selected)
