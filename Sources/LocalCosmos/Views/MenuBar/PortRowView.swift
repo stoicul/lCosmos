@@ -57,6 +57,21 @@ public struct PortRowView: View {
                                 .lineLimit(1)
                         }
                     }
+
+                    if appState.trackerService.isTracking(pid: process.pid) {
+                        HStack(spacing: 3) {
+                            Circle()
+                                .fill(Color.green)
+                                .frame(width: 6, height: 6)
+                            Text("TRACKING")
+                                .font(.system(size: 8, weight: .heavy))
+                                .foregroundColor(Color.green)
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Color.green.opacity(0.12))
+                        .cornerRadius(3)
+                    }
                 }
 
                 HStack(spacing: 6) {
@@ -118,8 +133,19 @@ public struct PortRowView: View {
                 .cornerRadius(5)
                 .help("Copy URL to clipboard")
 
-                // Kill Menu
+                // Kill / Inspect Menu
                 Menu {
+                    Button {
+                        appState.toggleTracking(info: process)
+                    } label: {
+                        Label(
+                            appState.trackerService.isTracking(pid: process.pid) ? "Stop Performance Tracking" : "Track Performance & Crashes",
+                            systemImage: "waveform.path.ecg"
+                        )
+                    }
+
+                    Divider()
+
                     Button(role: .destructive) {
                         appState.killProcess(info: process, force: false)
                     } label: {
@@ -175,7 +201,7 @@ public struct PortRowView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
-                .help("Terminate or inspect process")
+                .help("Actions & process options")
             }
         }
         .padding(.vertical, 4)

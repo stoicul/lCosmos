@@ -196,6 +196,20 @@ public struct ProcessDetailView: View {
 
                     HStack(spacing: 12) {
                         Button {
+                            appState.toggleTracking(info: process)
+                        } label: {
+                            Label(
+                                appState.trackerService.isTracking(pid: process.pid) ? "Stop Tracking" : "Track Performance & Crash Logs",
+                                systemImage: "waveform.path.ecg"
+                            )
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(appState.trackerService.isTracking(pid: process.pid) ? .orange : CosmosTheme.royalBlue)
+                    }
+
+                    HStack(spacing: 12) {
+                        Button {
                             appState.searchWeb(info: process)
                         } label: {
                             Label("Search Info Online", systemImage: "magnifyingglass")

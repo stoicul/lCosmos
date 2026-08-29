@@ -27,6 +27,9 @@ public final class AppState: ObservableObject {
     @Published public var memoryAlertThresholdMB: Double = 1500.0 // 1.5 GB Memory
     @Published public var recentHighUsageAlert: String?
 
+    // Process Performance & Crash Tracker Service
+    @Published public var trackerService = ProcessTrackerService.shared
+
     private var lastNotifiedTimes: [Int32: Date] = [:] // PID -> Date of last alert
 
     private var hiddenPortKeys: Set<String> {
@@ -323,6 +326,18 @@ public final class AppState: ObservableObject {
         let query = "port \(info.port) \(info.serviceName) \(info.processName)".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "\(info.port)"
         if let url = URL(string: "https://www.google.com/search?q=\(query)") {
             NSWorkspace.shared.open(url)
+        }
+    }
+
+    public func toggleTracking(info: ProcessPortInfo) {
+        if trackerService.isTracking(pid: info.pid) {
+            if let session = trackerService.sessions.first(where: { $0.pid == info.pid && $0.status == .running }) {
+                trackerService.stopTracking(sessionId: session.id)
+                showStatus("Stopped tracking PID \(info.pid)")
+            }
+        } else {
+            trackerService.startTracking(process: info)
+            showStatus("Started performance tracking for PID \(info.pid)")
         }
     }
 
