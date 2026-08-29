@@ -11,62 +11,36 @@ public struct AppLogoView: View {
 
     public var body: some View {
         ZStack {
-            // Background Glow Layer (Transparent canvas, only the glyph glows)
+            // Subtle Soft Glow on the glyph
             if showGlow {
-                AtomicGlyphShape(lineWidth: max(1.5, size * 0.07))
+                OrbitSocketVectorShape(lineWidth: max(1.5, size * 0.065))
                     .foregroundStyle(
                         LinearGradient(
-                            colors: [CosmosTheme.neonCyan.opacity(0.6), CosmosTheme.electricViolet.opacity(0.6)],
+                            colors: [CosmosTheme.mintTeal.opacity(0.5), CosmosTheme.sapphireBlue.opacity(0.5)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
                     )
-                    .blur(radius: size * 0.12)
+                    .blur(radius: size * 0.1)
             }
 
-            // Crisp Vector Foreground Glyph
-            AtomicGlyphShape(lineWidth: max(1.2, size * 0.06))
+            // Crisp Vector Foreground (Option C Motif)
+            OrbitSocketVectorShape(lineWidth: max(1.2, size * 0.055))
                 .foregroundStyle(
                     LinearGradient(
-                        colors: [CosmosTheme.neonCyan, CosmosTheme.electricViolet],
+                        colors: [CosmosTheme.mintTeal, CosmosTheme.sapphireBlue],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
-
-            // Luminous Center Socket Sphere
-            Circle()
-                .fill(
-                    RadialGradient(
-                        gradient: Gradient(colors: [.white, CosmosTheme.neonCyan, CosmosTheme.neonCyan.opacity(0.8)]),
-                        center: .center,
-                        startRadius: 0,
-                        endRadius: size * 0.14
-                    )
-                )
-                .frame(width: size * 0.28, height: size * 0.28)
-                .shadow(color: CosmosTheme.neonCyan.opacity(0.9), radius: size * 0.15)
-
-            // Orbit Node Accents
-            Circle()
-                .fill(CosmosTheme.neonCyan)
-                .frame(width: max(2, size * 0.09), height: max(2, size * 0.09))
-                .offset(x: -size * 0.32, y: -size * 0.12)
-                .shadow(color: CosmosTheme.neonCyan, radius: 2)
-
-            Circle()
-                .fill(CosmosTheme.electricViolet)
-                .frame(width: max(2, size * 0.09), height: max(2, size * 0.09))
-                .offset(x: size * 0.32, y: size * 0.12)
-                .shadow(color: CosmosTheme.electricViolet, radius: 2)
         }
         .frame(width: size, height: size)
-        .background(Color.clear) // 100% Transparent background (no box/squircle)
+        .background(Color.clear)
     }
 }
 
-/// Native vector geometry for the intersecting continuous orbital ellipses
-private struct AtomicGlyphShape: View {
+/// Native vector geometry for the Minimalist Orbit Socket (Option C)
+private struct OrbitSocketVectorShape: View {
     var lineWidth: CGFloat = 2.0
 
     var body: some View {
@@ -75,23 +49,32 @@ private struct AtomicGlyphShape: View {
             let h = geo.size.height
 
             ZStack {
-                // Orbit 1: Rotated -45 degrees
-                Ellipse()
-                    .stroke(lineWidth: lineWidth)
-                    .frame(width: w * 0.88, height: h * 0.42)
-                    .rotationEffect(.degrees(-45))
-
-                // Orbit 2: Rotated +45 degrees
-                Ellipse()
-                    .stroke(lineWidth: lineWidth)
-                    .frame(width: w * 0.88, height: h * 0.42)
-                    .rotationEffect(.degrees(45))
-
-                // Outer Concentric Guide Ring (subtle)
+                // 1. Central Planet / Cosmic Circle
                 Circle()
-                    .stroke(lineWidth: max(0.8, lineWidth * 0.5))
-                    .opacity(0.4)
-                    .frame(width: w * 0.94, height: h * 0.94)
+                    .stroke(lineWidth: lineWidth)
+                    .frame(width: w * 0.68, height: h * 0.68)
+
+                // 2. Sweeping Angled Planetary Orbit Ring
+                Ellipse()
+                    .stroke(lineWidth: lineWidth)
+                    .frame(width: w * 0.98, height: h * 0.38)
+                    .rotationEffect(.degrees(-35))
+
+                // 3. Central Network Port / Socket Housing
+                RoundedRectangle(cornerRadius: max(1.5, w * 0.04))
+                    .stroke(lineWidth: max(1.0, lineWidth * 0.85))
+                    .frame(width: w * 0.32, height: h * 0.28)
+
+                // 4. Tech Port Pins (3 vertical indicator lines)
+                HStack(spacing: max(1.5, w * 0.045)) {
+                    Rectangle()
+                        .frame(width: max(1.0, lineWidth * 0.6), height: h * 0.12)
+                    Rectangle()
+                        .frame(width: max(1.0, lineWidth * 0.6), height: h * 0.12)
+                    Rectangle()
+                        .frame(width: max(1.0, lineWidth * 0.6), height: h * 0.12)
+                }
+                .offset(y: -h * 0.03)
             }
             .frame(width: w, height: h)
         }

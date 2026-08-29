@@ -1,63 +1,51 @@
 import SwiftUI
 import AppKit
 
-// A self-contained script to render transparent vector icon into iconset
-struct RenderLogoView: View {
+struct RenderOptionCLogoView: View {
     let size: CGFloat
 
     var body: some View {
         ZStack {
             // Glow layer
             ZStack {
-                Ellipse()
-                    .stroke(LinearGradient(colors: [Color(red: 0, green: 0.95, blue: 1), Color(red: 0.65, green: 0.2, blue: 1)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.07)
-                    .frame(width: size * 0.88, height: size * 0.42)
-                    .rotationEffect(.degrees(-45))
-
-                Ellipse()
-                    .stroke(LinearGradient(colors: [Color(red: 0, green: 0.95, blue: 1), Color(red: 0.65, green: 0.2, blue: 1)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.07)
-                    .frame(width: size * 0.88, height: size * 0.42)
-                    .rotationEffect(.degrees(45))
-
                 Circle()
-                    .stroke(Color(red: 0, green: 0.95, blue: 1).opacity(0.4), lineWidth: size * 0.035)
-                    .frame(width: size * 0.94, height: size * 0.94)
+                    .stroke(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.065)
+                    .frame(width: size * 0.68, height: size * 0.68)
+
+                Ellipse()
+                    .stroke(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.065)
+                    .frame(width: size * 0.98, height: size * 0.38)
+                    .rotationEffect(.degrees(-35))
+
+                RoundedRectangle(cornerRadius: size * 0.04)
+                    .stroke(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.055)
+                    .frame(width: size * 0.32, height: size * 0.28)
             }
             .blur(radius: size * 0.08)
 
-            // Sharp Foreground
+            // Crisp Foreground
             ZStack {
-                Ellipse()
-                    .stroke(LinearGradient(colors: [Color(red: 0, green: 0.95, blue: 1), Color(red: 0.65, green: 0.2, blue: 1)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.06)
-                    .frame(width: size * 0.88, height: size * 0.42)
-                    .rotationEffect(.degrees(-45))
-
-                Ellipse()
-                    .stroke(LinearGradient(colors: [Color(red: 0, green: 0.95, blue: 1), Color(red: 0.65, green: 0.2, blue: 1)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.06)
-                    .frame(width: size * 0.88, height: size * 0.42)
-                    .rotationEffect(.degrees(45))
-
                 Circle()
-                    .stroke(Color(red: 0, green: 0.95, blue: 1).opacity(0.5), lineWidth: size * 0.03)
-                    .frame(width: size * 0.94, height: size * 0.94)
+                    .stroke(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.055)
+                    .frame(width: size * 0.68, height: size * 0.68)
+
+                Ellipse()
+                    .stroke(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.055)
+                    .frame(width: size * 0.98, height: size * 0.38)
+                    .rotationEffect(.degrees(-35))
+
+                RoundedRectangle(cornerRadius: size * 0.04)
+                    .stroke(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: size * 0.045)
+                    .frame(width: size * 0.32, height: size * 0.28)
+
+                HStack(spacing: size * 0.045) {
+                    Rectangle().frame(width: size * 0.03, height: size * 0.12)
+                    Rectangle().frame(width: size * 0.03, height: size * 0.12)
+                    Rectangle().frame(width: size * 0.03, height: size * 0.12)
+                }
+                .foregroundStyle(LinearGradient(colors: [Color(red: 0.0, green: 0.96, blue: 0.63), Color(red: 0.22, green: 0.51, blue: 0.96)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .offset(y: -size * 0.03)
             }
-
-            // Core sphere
-            Circle()
-                .fill(RadialGradient(gradient: Gradient(colors: [.white, Color(red: 0, green: 0.95, blue: 1)]), center: .center, startRadius: 0, endRadius: size * 0.14))
-                .frame(width: size * 0.28, height: size * 0.28)
-                .shadow(color: Color(red: 0, green: 0.95, blue: 1), radius: size * 0.1)
-
-            // Orbit nodes
-            Circle()
-                .fill(Color(red: 0, green: 0.95, blue: 1))
-                .frame(width: size * 0.09, height: size * 0.09)
-                .offset(x: -size * 0.32, y: -size * 0.12)
-
-            Circle()
-                .fill(Color(red: 0.65, green: 0.2, blue: 1))
-                .frame(width: size * 0.09, height: size * 0.09)
-                .offset(x: size * 0.32, y: size * 0.12)
         }
         .frame(width: size, height: size)
         .background(Color.clear)
@@ -65,7 +53,7 @@ struct RenderLogoView: View {
 }
 
 func renderToPNG(size: CGFloat, targetPath: String) {
-    let view = NSHostingView(rootView: RenderLogoView(size: size))
+    let view = NSHostingView(rootView: RenderOptionCLogoView(size: size))
     view.frame = CGRect(x: 0, y: 0, width: size, height: size)
 
     guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
@@ -95,4 +83,4 @@ for (name, s) in sizes {
 }
 
 renderToPNG(size: 256, targetPath: "Assets/app_icon.png")
-print("✅ Successfully rendered transparent Neon Atomic icons!")
+print("✅ Option C Minimalist Orbit Socket icons generated!")

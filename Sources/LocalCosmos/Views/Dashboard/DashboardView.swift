@@ -59,7 +59,7 @@ public struct DashboardView: View {
                 // Branded Header & Search Bar
                 VStack(spacing: 10) {
                     HStack(spacing: 14) {
-                        // Floating Transparent Neon Atomic Logo
+                        // Floating Transparent Minimalist Orbit Socket Logo (Option C)
                         HStack(spacing: 10) {
                             AppLogoView(size: 34)
 
@@ -68,7 +68,7 @@ public struct DashboardView: View {
                                     .font(.system(size: 16, weight: .heavy, design: .rounded))
                                     .foregroundStyle(
                                         LinearGradient(
-                                            colors: [CosmosTheme.neonCyan, CosmosTheme.electricViolet],
+                                            colors: [CosmosTheme.mintTeal, CosmosTheme.sapphireBlue],
                                             startPoint: .leading,
                                             endPoint: .trailing
                                         )
@@ -81,10 +81,10 @@ public struct DashboardView: View {
 
                         Spacer()
 
-                        // Neon-accented Search Field
+                        // Mint/Sapphire accented Search Field
                         HStack(spacing: 6) {
                             Image(systemName: "magnifyingglass")
-                                .foregroundColor(CosmosTheme.neonCyan.opacity(0.8))
+                                .foregroundColor(CosmosTheme.mintTeal.opacity(0.85))
                                 .font(.system(size: 12))
                             TextField("Search port, service, PID, or command...", text: $appState.searchQuery)
                                 .textFieldStyle(.plain)
@@ -105,7 +105,7 @@ public struct DashboardView: View {
                         .cornerRadius(8)
                         .overlay(
                             RoundedRectangle(cornerRadius: 8)
-                                .strokeBorder(CosmosTheme.neonCyan.opacity(0.2), lineWidth: 1)
+                                .strokeBorder(CosmosTheme.mintTeal.opacity(0.25), lineWidth: 1)
                         )
                         .frame(maxWidth: 300)
 
@@ -128,7 +128,7 @@ public struct DashboardView: View {
                         } label: {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(CosmosTheme.neonCyan)
+                                .foregroundColor(CosmosTheme.mintTeal)
                                 .rotationEffect(.degrees(appState.isLoading ? 360 : 0))
                                 .animation(appState.isLoading ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: appState.isLoading)
                         }
@@ -271,7 +271,7 @@ public struct DashboardView: View {
                     if let msg = appState.statusMessage {
                         Text(msg)
                             .font(.caption.bold())
-                            .foregroundColor(CosmosTheme.neonCyan)
+                            .foregroundColor(CosmosTheme.mintTeal)
                             .transition(.opacity)
                     } else {
                         Text("Total Memory: \(appState.formattedTotalMemory)")
