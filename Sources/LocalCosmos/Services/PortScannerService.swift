@@ -39,9 +39,10 @@ public final class PortScannerService {
 
         guard !rawEntries.isEmpty else { return [] }
 
-        // 2. Batch fetch process details with ps
+        // 2. Batch fetch process details with ps and cwd with lsof
         let uniquePids = Array(Set(rawEntries.map { $0.pid }))
         let metadataMap = fetchProcessMetadata(pids: uniquePids)
+        let cwdMap = fetchWorkingDirectoryMap(pids: uniquePids)
 
         // 3. Assemble ProcessPortInfo list
         var results: [ProcessPortInfo] = []
@@ -51,6 +52,7 @@ public final class PortScannerService {
             let meta = metadataMap[entry.pid]
             let cmdLine = meta?.command ?? entry.processName
             let fullUser = meta?.user.isEmpty == false ? meta!.user : entry.user
+            let cwd = cwdMap[entry.pid] ?? ""
 
             let match = KnownPortsRegistry.matchService(
                 port: entry.port,
@@ -67,6 +69,7 @@ public final class PortScannerService {
                 processName: entry.processName,
                 executablePath: extractExecutablePath(from: cmdLine),
                 commandLine: cmdLine,
+                workingDirectory: cwd,
                 user: fullUser,
                 transportProtocol: entry.proto,
                 ipVersion: ipVersion,
@@ -138,52 +141,72 @@ public final class PortScannerService {
         guard let port = Int(portStr), port > 0 else { return nil }
 
         let address = String(raw[..<lastColonIndex])
-        return (address.isEmpty ? "*" : address, port)
+        return (address: address.isEmpty ? "*" : address, port: port)
     }
 
     private func fetchProcessMetadata(pids: [Int32]) -> [Int32: ProcessMetadata] {
         guard !pids.isEmpty else { return [:] }
-        var result: [Int32: ProcessMetadata] = [:]
+        let pidArg = pids.map { "\($0)" }.joined(separator: ",")
+        let output = runCommand(executable: "/bin/ps", arguments: ["-p", pidArg, "-o", "pid=,%cpu=,rss=,user=,command="])
 
-        // Batch in chunks of 50 pids to avoid ARG_MAX
-        let chunkSize = 50
-        for i in stride(from: 0, to: pids.count, by: chunkSize) {
-            let chunk = Array(pids[i..<min(i + chunkSize, pids.count)])
-            let pidArgs = chunk.map { "\($0)" }.joined(separator: ",")
-            let output = runCommand(executable: "/bin/ps", arguments: ["-o", "pid=,%cpu=,rss=,user=,command=", "-p", pidArgs])
+        var map: [Int32: ProcessMetadata] = [:]
+        let lines = output.split(whereSeparator: \.isNewline)
 
-            let lines = output.split(whereSeparator: \.isNewline)
-            for line in lines {
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                let tokens = trimmed.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: true)
-                guard tokens.count >= 5,
-                      let pid = Int32(tokens[0]),
-                      let cpu = Double(tokens[1]),
-                      let rssKb = UInt64(tokens[2]) else { continue }
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
 
-                let user = String(tokens[3])
-                let cmd = String(tokens[4])
-                let memoryBytes = rssKb * 1024
+            // Format: PID %CPU RSS USER COMMAND...
+            let tokens = trimmed.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
+            guard tokens.count >= 5 else { continue }
 
-                result[pid] = ProcessMetadata(
-                    pid: pid,
-                    cpu: cpu,
-                    memoryBytes: memoryBytes,
-                    command: cmd,
-                    user: user
-                )
-            }
+            guard let pid = Int32(tokens[0]),
+                  let cpu = Double(tokens[1]),
+                  let rssKb = UInt64(tokens[2]) else { continue }
+
+            let user = tokens[3]
+            let command = tokens[4...].joined(separator: " ")
+            let memoryBytes = rssKb * 1024
+
+            map[pid] = ProcessMetadata(
+                pid: pid,
+                cpu: cpu,
+                memoryBytes: memoryBytes,
+                command: command,
+                user: user
+            )
         }
 
-        return result
+        return map
     }
 
-    private func extractExecutablePath(from commandLine: String) -> String {
-        let trimmed = commandLine.trimmingCharacters(in: .whitespaces)
-        guard let firstSpace = trimmed.firstIndex(of: " ") else {
-            return trimmed
+    private func fetchWorkingDirectoryMap(pids: [Int32]) -> [Int32: String] {
+        guard !pids.isEmpty else { return [:] }
+        let pidArg = pids.map { "\($0)" }.joined(separator: ",")
+        let output = runCommand(executable: "/usr/sbin/lsof", arguments: ["-a", "-d", "cwd", "-Fn", "-p", pidArg])
+
+        var map: [Int32: String] = [:]
+        var currentPid: Int32 = 0
+
+        let lines = output.split(whereSeparator: \.isNewline)
+        for line in lines {
+            guard let first = line.first else { continue }
+            let val = String(line.dropFirst())
+            if first == "p" {
+                currentPid = Int32(val) ?? 0
+            } else if first == "n" && currentPid > 0 {
+                map[currentPid] = val
+            }
         }
-        return String(trimmed[..<firstSpace])
+        return map
+    }
+
+    private func extractExecutablePath(from command: String) -> String {
+        let firstToken = command.components(separatedBy: " ").first ?? ""
+        if firstToken.hasPrefix("/") {
+            return firstToken
+        }
+        return ""
     }
 
     private func runCommand(executable: String, arguments: [String]) -> String {
@@ -193,7 +216,7 @@ public final class PortScannerService {
 
         let pipe = Pipe()
         process.standardOutput = pipe
-        process.standardError = Pipe()
+        process.standardError = Pipe() // Silence stderr
 
         do {
             try process.run()

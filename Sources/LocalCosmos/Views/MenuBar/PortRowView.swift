@@ -23,22 +23,39 @@ public struct PortRowView: View {
                     .strokeBorder(process.category.color.opacity(0.3), lineWidth: 1)
             )
 
-            // Service & Process Info
+            // Service & Project Info
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(process.derivedAppName)
-                        .font(.system(size: isCompact ? 12 : 13, weight: .semibold))
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-
-                    if !process.serviceDescription.isEmpty && !isCompact {
-                        Text("•")
-                            .foregroundColor(.secondary)
-                            .font(.caption2)
-                        Text(process.serviceDescription)
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
+                    if !process.projectFolderName.isEmpty {
+                        // Project folder name prominently shown
+                        Text(process.projectFolderName)
+                            .font(.system(size: isCompact ? 12 : 13, weight: .bold))
+                            .foregroundColor(.primary)
                             .lineLimit(1)
+
+                        Text("•")
+                            .foregroundColor(.secondary.opacity(0.5))
+                            .font(.caption2)
+
+                        Text(process.serviceName)
+                            .font(.system(size: isCompact ? 11 : 12, weight: .medium))
+                            .foregroundColor(process.category.color)
+                            .lineLimit(1)
+                    } else {
+                        Text(process.serviceName)
+                            .font(.system(size: isCompact ? 12 : 13, weight: .semibold))
+                            .foregroundColor(.primary)
+                            .lineLimit(1)
+
+                        if !process.serviceDescription.isEmpty && !isCompact {
+                            Text("•")
+                                .foregroundColor(.secondary)
+                                .font(.caption2)
+                            Text(process.serviceDescription)
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                 }
 
@@ -122,6 +139,14 @@ public struct PortRowView: View {
                     }
 
                     Divider()
+
+                    if !process.workingDirectory.isEmpty && process.workingDirectory != "/" {
+                        Button {
+                            NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: process.workingDirectory)
+                        } label: {
+                            Label("Reveal Folder in Finder", systemImage: "folder")
+                        }
+                    }
 
                     Button {
                         appState.searchWeb(info: process)

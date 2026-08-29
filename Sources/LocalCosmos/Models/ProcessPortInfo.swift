@@ -10,6 +10,7 @@ public struct ProcessPortInfo: Identifiable, Hashable, Codable {
     public let processName: String
     public let executablePath: String
     public let commandLine: String
+    public let workingDirectory: String
     public let user: String
     public let transportProtocol: String // TCP or UDP
     public let ipVersion: String // IPv4 or IPv6
@@ -38,6 +39,7 @@ public struct ProcessPortInfo: Identifiable, Hashable, Codable {
         processName: String,
         executablePath: String = "",
         commandLine: String = "",
+        workingDirectory: String = "",
         user: String = "",
         transportProtocol: String = "TCP",
         ipVersion: String = "IPv4",
@@ -63,6 +65,7 @@ public struct ProcessPortInfo: Identifiable, Hashable, Codable {
         self.processName = processName
         self.executablePath = executablePath
         self.commandLine = commandLine
+        self.workingDirectory = workingDirectory
         self.user = user
         self.transportProtocol = transportProtocol
         self.ipVersion = ipVersion
@@ -116,7 +119,48 @@ public struct ProcessPortInfo: Identifiable, Hashable, Codable {
         category == .system || user == "root" || executablePath.hasPrefix("/System/") || executablePath.hasPrefix("/usr/libexec/")
     }
 
-    /// Derives the high-level application or project folder name from binary / commandline paths
+    /// Derived clean project folder path (last 1-2-3 relevant folder levels)
+    public var projectFolderName: String {
+        let raw = !workingDirectory.isEmpty && workingDirectory != "/" ? workingDirectory : extractPathFromCommand(commandLine)
+        guard !raw.isEmpty && raw != "/" && !raw.hasPrefix("/System") && !raw.hasPrefix("/usr") else { return "" }
+
+        // Remove home prefix
+        var path = raw
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        if path.hasPrefix(home) {
+            path = String(path.dropFirst(home.count))
+        }
+        path = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+
+        let genericIgnore: Set<String> = ["users", "personal", "projects", "work", "developer", "repos", "workspace", "src", "poc"]
+        let rawParts = path.components(separatedBy: "/").filter { !$0.isEmpty }
+
+        let filtered = rawParts.filter { !genericIgnore.contains($0.lowercased()) }
+        let candidates = filtered.isEmpty ? rawParts : filtered
+
+        if candidates.isEmpty { return "" }
+        let slice = candidates.suffix(min(3, candidates.count))
+        return slice.joined(separator: "/")
+    }
+
+    /// High-level display title: uses the derived project folder name if available, otherwise app or service name
+    public var displayTitle: String {
+        let proj = projectFolderName
+        if !proj.isEmpty {
+            return proj
+        }
+        return derivedAppName
+    }
+
+    /// Subtitle badge / technology name (e.g. Next.js, Vite, Python, Node)
+    public var technologyName: String {
+        if !serviceName.isEmpty && serviceName != processName && serviceName != displayTitle {
+            return serviceName
+        }
+        return processName
+    }
+
+    /// Derives the high-level application name from binary / commandline paths
     public var derivedAppName: String {
         let fullTarget = executablePath.isEmpty ? commandLine : executablePath
         if let appRange = fullTarget.range(of: "[^/\\s]+\\.app", options: .regularExpression) {
@@ -124,17 +168,8 @@ public struct ProcessPortInfo: Identifiable, Hashable, Codable {
             return appName.replacingOccurrences(of: ".app", with: "")
         }
 
-        if !commandLine.isEmpty {
-            let components = commandLine.components(separatedBy: " ")
-            for comp in components {
-                if comp.hasPrefix("/") && !comp.hasPrefix("/usr/") && !comp.hasPrefix("/System/") && !comp.hasPrefix("/bin/") && !comp.hasPrefix("/opt/homebrew/") {
-                    let url = URL(fileURLWithPath: comp)
-                    let folder = url.deletingLastPathComponent().lastPathComponent
-                    if !folder.isEmpty && folder != "/" && folder != "Users" && folder != "bin" {
-                        return "\(folder) (\(processName))"
-                    }
-                }
-            }
+        if !projectFolderName.isEmpty {
+            return projectFolderName
         }
 
         return serviceName.isEmpty ? processName : serviceName
@@ -143,7 +178,13 @@ public struct ProcessPortInfo: Identifiable, Hashable, Codable {
     /// Rich tooltip information on hover
     public var tooltipText: String {
         var lines: [String] = []
+        if !projectFolderName.isEmpty {
+            lines.append("📁 Project: \(projectFolderName)")
+        }
         lines.append("📦 App: \(derivedAppName)")
+        if !workingDirectory.isEmpty && workingDirectory != "/" {
+            lines.append("📂 CWD: \(workingDirectory)")
+        }
         if !executablePath.isEmpty {
             lines.append("📍 Binary: \(executablePath)")
         }
@@ -156,5 +197,16 @@ public struct ProcessPortInfo: Identifiable, Hashable, Codable {
             lines.append("📊 Memory: \(formattedMemory) • CPU: \(String(format: "%.1f%%", cpuPercentage))")
         }
         return lines.joined(separator: "\n")
+    }
+
+    private func extractPathFromCommand(_ cmd: String) -> String {
+        let components = cmd.components(separatedBy: " ")
+        for comp in components {
+            if comp.hasPrefix("/") && !comp.hasPrefix("/usr/") && !comp.hasPrefix("/System/") && !comp.hasPrefix("/bin/") && !comp.hasPrefix("/opt/homebrew/") {
+                let url = URL(fileURLWithPath: comp)
+                return url.deletingLastPathComponent().path
+            }
+        }
+        return ""
     }
 }

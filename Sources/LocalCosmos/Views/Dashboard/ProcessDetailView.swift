@@ -18,13 +18,22 @@ public struct ProcessDetailView: View {
                         .cornerRadius(8)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(process.derivedAppName)
+                        Text(process.displayTitle)
                             .font(.title3.bold())
                             .lineLimit(1)
-                        Text(process.serviceDescription.isEmpty ? process.serviceName : process.serviceDescription)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
+                        HStack(spacing: 4) {
+                            Text(process.serviceName)
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                            if !process.serviceDescription.isEmpty {
+                                Text("•")
+                                    .foregroundColor(.secondary.opacity(0.5))
+                                Text(process.serviceDescription)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
                     }
 
                     Spacer()
@@ -55,7 +64,9 @@ public struct ProcessDetailView: View {
 
                 // Key Info Grid
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                    DetailCard(title: "App / Component", value: process.derivedAppName, icon: "app.dashed")
+                    if !process.projectFolderName.isEmpty {
+                        DetailCard(title: "Project Folder", value: process.projectFolderName, icon: "folder.badge.gearshape")
+                    }
                     DetailCard(title: "Process Name", value: process.processName, icon: "gearshape")
                     DetailCard(title: "PID", value: "\(process.pid)", icon: "number")
                     DetailCard(title: "Current Memory (RSS)", value: process.formattedMemory, icon: "memorychip")
@@ -63,6 +74,33 @@ public struct ProcessDetailView: View {
                     DetailCard(title: "Local Address", value: "\(process.localAddress):\(process.port)", icon: "network")
                     DetailCard(title: "Protocol / IP", value: "\(process.transportProtocol) (\(process.ipVersion))", icon: "arrow.triangle.swap")
                     DetailCard(title: "Category", value: process.category.rawValue, icon: process.category.iconName)
+                }
+
+                // Working Directory (CWD) if available
+                if !process.workingDirectory.isEmpty && process.workingDirectory != "/" {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Label("Project Working Directory (CWD)", systemImage: "folder")
+                                .font(.headline)
+                            Spacer()
+                            Button {
+                                NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: process.workingDirectory)
+                            } label: {
+                                Label("Reveal in Finder", systemImage: "arrow.up.forward.app")
+                                    .font(.caption)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+
+                        Text(process.workingDirectory)
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.primary.opacity(0.04))
+                            .cornerRadius(8)
+                    }
                 }
 
                 // Rolling Average & Peak Consumption Section
@@ -110,7 +148,7 @@ public struct ProcessDetailView: View {
                 // Executable Binary Path
                 if !process.executablePath.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Label("Executable Path", systemImage: "folder")
+                        Label("Executable Path", systemImage: "doc.plaintext")
                             .font(.headline)
                         Text(process.executablePath)
                             .font(.system(size: 11, design: .monospaced))
