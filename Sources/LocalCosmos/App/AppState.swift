@@ -8,23 +8,39 @@ public final class AppState: ObservableObject {
     @Published public var isLoading: Bool = false
     @Published public var searchQuery: String = ""
     @Published public var selectedCategory: ServiceCategory = .all
-    @Published public var hideSystemProcesses: Bool = false
-    @Published public var showHiddenPorts: Bool = false
-    @Published public var autoRefreshInterval: Double = 3.0 // seconds (0 = off)
+    @Published public var hideSystemProcesses: Bool {
+        didSet { UserDefaults.standard.set(hideSystemProcesses, forKey: "LocalCosmos_HideSystemProcesses") }
+    }
+    @Published public var showHiddenPorts: Bool {
+        didSet { UserDefaults.standard.set(showHiddenPorts, forKey: "LocalCosmos_ShowHiddenPorts") }
+    }
+    @Published public var autoRefreshInterval: Double {
+        didSet { UserDefaults.standard.set(autoRefreshInterval, forKey: "LocalCosmos_AutoRefreshInterval") }
+    }
     @Published public var selectedProcess: ProcessPortInfo?
     @Published public var statusMessage: String?
     @Published public var activePortCount: Int = 0
 
     // Top Consumers Stability & Window Settings
-    @Published public var liveTopConsumersUpdate: Bool = false // Tick for live update vs stable window
-    @Published public var historyWindowMinutes: Int = 60 // Default 1 hour rolling window
+    @Published public var liveTopConsumersUpdate: Bool {
+        didSet { UserDefaults.standard.set(liveTopConsumersUpdate, forKey: "LocalCosmos_LiveTopConsumersUpdate") }
+    }
+    @Published public var historyWindowMinutes: Int {
+        didSet { UserDefaults.standard.set(historyWindowMinutes, forKey: "LocalCosmos_HistoryWindowMinutes") }
+    }
     private var cachedTopConsumersSnapshot: [ProcessPortInfo] = []
     private var lastTopConsumersComputeTime: Date = .distantPast
 
     // Resource Alert Settings
-    @Published public var enableResourceAlerts: Bool = true
-    @Published public var cpuAlertThreshold: Double = 80.0 // 80% CPU
-    @Published public var memoryAlertThresholdMB: Double = 1500.0 // 1.5 GB Memory
+    @Published public var enableResourceAlerts: Bool {
+        didSet { UserDefaults.standard.set(enableResourceAlerts, forKey: "LocalCosmos_EnableResourceAlerts") }
+    }
+    @Published public var cpuAlertThreshold: Double {
+        didSet { UserDefaults.standard.set(cpuAlertThreshold, forKey: "LocalCosmos_CpuAlertThreshold") }
+    }
+    @Published public var memoryAlertThresholdMB: Double {
+        didSet { UserDefaults.standard.set(memoryAlertThresholdMB, forKey: "LocalCosmos_MemoryAlertThresholdMB") }
+    }
     @Published public var recentHighUsageAlert: String?
 
     // Process Performance & Crash Tracker Service
@@ -45,6 +61,15 @@ public final class AppState: ObservableObject {
     private var timerCancellable: AnyCancellable?
 
     public init() {
+        self.hideSystemProcesses = UserDefaults.standard.object(forKey: "LocalCosmos_HideSystemProcesses") as? Bool ?? false
+        self.showHiddenPorts = UserDefaults.standard.object(forKey: "LocalCosmos_ShowHiddenPorts") as? Bool ?? false
+        self.autoRefreshInterval = UserDefaults.standard.object(forKey: "LocalCosmos_AutoRefreshInterval") as? Double ?? 3.0
+        self.liveTopConsumersUpdate = UserDefaults.standard.object(forKey: "LocalCosmos_LiveTopConsumersUpdate") as? Bool ?? false
+        self.historyWindowMinutes = UserDefaults.standard.object(forKey: "LocalCosmos_HistoryWindowMinutes") as? Int ?? 60
+        self.enableResourceAlerts = UserDefaults.standard.object(forKey: "LocalCosmos_EnableResourceAlerts") as? Bool ?? true
+        self.cpuAlertThreshold = UserDefaults.standard.object(forKey: "LocalCosmos_CpuAlertThreshold") as? Double ?? 80.0
+        self.memoryAlertThresholdMB = UserDefaults.standard.object(forKey: "LocalCosmos_MemoryAlertThresholdMB") as? Double ?? 1500.0
+
         requestNotificationPermission()
         setupTimer()
         Task {

@@ -7,14 +7,27 @@ public final class ProcessTrackerService: ObservableObject {
     public static let shared = ProcessTrackerService()
 
     @Published public var sessions: [TrackedProcessSession] = []
-    @Published public var autoTrackEnabled: Bool = true
+    @Published public var autoTrackEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(autoTrackEnabled, forKey: "LocalCosmos_AutoTrackEnabled")
+        }
+    }
 
     private var sampleTimer: Timer?
     private var autoDetectTimer: Timer?
     private let lock = NSLock()
     private var trackedPids: Set<Int32> = []
 
+    private let storageURL: URL = {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let dir = appSupport.appendingPathComponent("LocalCosmos", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("tracked_sessions.json")
+    }()
+
     public init() {
+        self.autoTrackEnabled = UserDefaults.standard.object(forKey: "LocalCosmos_AutoTrackEnabled") as? Bool ?? true
+        loadPersistedSessions()
         startBackgroundTimers()
     }
 
@@ -28,6 +41,36 @@ public final class ProcessTrackerService: ObservableObject {
 
     public func session(for id: UUID) -> TrackedProcessSession? {
         sessions.first { $0.id == id }
+    }
+
+    // MARK: - Persistence Engine
+
+    private func loadPersistedSessions() {
+        guard FileManager.default.fileExists(atPath: storageURL.path) else { return }
+        do {
+            let data = try Data(contentsOf: storageURL)
+            let loaded = try JSONDecoder().decode([TrackedProcessSession].self, from: data)
+            // If the app was terminated while sessions were running, mark them as completed/stopped
+            self.sessions = loaded.map { s in
+                var mod = s
+                if mod.status == .running {
+                    mod.status = .stopped
+                    mod.endedAt = mod.endedAt ?? Date()
+                }
+                return mod
+            }
+        } catch {
+            print("Failed to load tracking sessions: \(error.localizedDescription)")
+        }
+    }
+
+    public func saveSessions() {
+        do {
+            let data = try JSONEncoder().encode(sessions)
+            try data.write(to: storageURL, options: .atomic)
+        } catch {
+            print("Failed to save tracking sessions: \(error.localizedDescription)")
+        }
     }
 
     // MARK: - Manual Start / Stop Tracking
@@ -59,6 +102,7 @@ public final class ProcessTrackerService: ObservableObject {
 
         sessions.insert(newSession, at: 0)
         trackedPids.insert(pid)
+        saveSessions()
 
         // Take initial sample immediately
         sampleTrackedProcesses()
@@ -82,15 +126,18 @@ public final class ProcessTrackerService: ObservableObject {
             sessions[index].status = .stopped
             sessions[index].endedAt = Date()
             trackedPids.remove(sessions[index].pid)
+            saveSessions()
         }
     }
 
     public func clearCompletedSessions() {
         sessions.removeAll { $0.status != .running }
+        saveSessions()
     }
 
     public func removeSession(id: UUID) {
         sessions.removeAll { $0.id == id }
+        saveSessions()
     }
 
     // MARK: - Background Sampler & Lifecycle Engine
@@ -132,6 +179,7 @@ public final class ProcessTrackerService: ObservableObject {
         }
 
         let now = Date()
+        var didChange = false
 
         for idx in runningIndices {
             let pid = sessions[idx].pid
@@ -142,10 +190,17 @@ public final class ProcessTrackerService: ObservableObject {
                 if sessions[idx].samples.count > 3600 {
                     sessions[idx].samples.removeFirst()
                 }
+                didChange = true
             } else {
                 // Process has terminated: capture crash/exit diagnostics
                 handleProcessTermination(sessionIndex: idx)
+                didChange = true
             }
+        }
+
+        // Periodic persist every 10 samples
+        if didChange && Int(now.timeIntervalSince1970) % 10 == 0 {
+            saveSessions()
         }
     }
 
@@ -168,10 +223,10 @@ public final class ProcessTrackerService: ObservableObject {
 
         trackedPids.remove(session.pid)
         sessions[sessionIndex] = session
+        saveSessions()
     }
 
     private func fetchRecentProcessLogs(pid: Int32, processName: String) -> [String] {
-        // Query recent system logs for this PID
         let predicate = "processID == \(pid)"
         let logOutput = runCommand(executable: "/usr/bin/log", arguments: ["show", "--predicate", predicate, "--info", "--last", "1m", "--style", "compact"])
         
@@ -197,7 +252,6 @@ public final class ProcessTrackerService: ObservableObject {
     private func scanForAutoTrackProcesses() {
         guard autoTrackEnabled else { return }
 
-        // Search for any running processes containing LOCAL_COSMOS_TRACK or --track-cosmos in command line
         let output = runCommand(executable: "/bin/ps", arguments: ["-eo", "pid=,comm=,args="])
         let lines = output.split(whereSeparator: \.isNewline)
 
