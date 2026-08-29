@@ -17,7 +17,7 @@ public struct DashboardView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: category.iconName)
                                     .foregroundColor(category.color)
-                                    .frame(width: 20)
+                                    .frame(width: 18)
                                 Text(category.rawValue)
                                     .font(.system(size: 13, weight: appState.selectedCategory == category ? .semibold : .regular))
                                 Spacer()
@@ -52,37 +52,42 @@ public struct DashboardView: View {
             }
             .listStyle(.sidebar)
             .navigationTitle("LocalCosmos")
-            .frame(minWidth: 230, idealWidth: 250)
+            .frame(minWidth: 210, idealWidth: 230)
         } content: {
             // Main Content: List of Processes & Ports
             VStack(spacing: 0) {
-                // Branded Header & Search Bar
-                VStack(spacing: 10) {
-                    HStack(spacing: 14) {
-                        // Floating Transparent Variant A Logo (Flat Solid)
-                        HStack(spacing: 10) {
-                            AppLogoView(size: 34)
+                // Clean Single-Line Top Bar (No text wrapping, generous layout)
+                VStack(spacing: 8) {
+                    HStack(spacing: 12) {
+                        // Brand Logo & Title on a single line
+                        HStack(spacing: 8) {
+                            AppLogoView(size: 24)
 
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("LocalCosmos")
-                                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                                    .foregroundColor(CosmosTheme.techTeal)
-                                Text("Port & Process Inspector")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundColor(.secondary)
-                            }
+                            Text("LocalCosmos")
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .foregroundColor(.primary)
+                                .fixedSize(horizontal: true, vertical: false)
+
+                            Text("•")
+                                .foregroundColor(.secondary.opacity(0.5))
+                                .font(.caption)
+
+                            Text(appState.selectedCategory.rawValue)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.secondary)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
 
-                        Spacer()
+                        Spacer(minLength: 16)
 
-                        // Solid Clean Search Field
+                        // Flexible Search Field
                         HStack(spacing: 6) {
                             Image(systemName: "magnifyingglass")
-                                .foregroundColor(CosmosTheme.techTeal)
-                                .font(.system(size: 12))
-                            TextField("Search port, service, PID, or command...", text: $appState.searchQuery)
+                                .foregroundColor(.secondary)
+                                .font(.system(size: 11))
+                            TextField("Search port, service, PID...", text: $appState.searchQuery)
                                 .textFieldStyle(.plain)
-                                .font(.system(size: 12))
+                                .font(.system(size: 11))
                             if !appState.searchQuery.isEmpty {
                                 Button {
                                     appState.searchQuery = ""
@@ -93,103 +98,100 @@ public struct DashboardView: View {
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.primary.opacity(0.05))
-                        .cornerRadius(8)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.04))
+                        .cornerRadius(7)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .strokeBorder(CosmosTheme.solidBorder, lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 7)
+                                .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
                         )
-                        .frame(maxWidth: 300)
+                        .frame(minWidth: 160, maxWidth: 260)
 
-                        // Auto-refresh menu
+                        // Refresh Interval Picker
                         Picker("", selection: $appState.autoRefreshInterval) {
-                            Text("2s refresh").tag(2.0)
-                            Text("3s refresh").tag(3.0)
-                            Text("5s refresh").tag(5.0)
-                            Text("10s refresh").tag(10.0)
+                            Text("2s").tag(2.0)
+                            Text("3s").tag(3.0)
+                            Text("5s").tag(5.0)
+                            Text("10s").tag(10.0)
                             Text("Manual").tag(0.0)
                         }
                         .pickerStyle(.menu)
-                        .frame(width: 105)
+                        .frame(width: 85)
                         .onChange(of: appState.autoRefreshInterval) { _ in
                             appState.setupTimer()
                         }
 
+                        // Refresh Button
                         Button {
                             Task { await appState.refresh() }
                         } label: {
                             Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(CosmosTheme.techTeal)
+                                .font(.system(size: 11, weight: .semibold))
                                 .rotationEffect(.degrees(appState.isLoading ? 360 : 0))
                                 .animation(appState.isLoading ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: appState.isLoading)
                         }
                         .buttonStyle(.bordered)
+                        .controlSize(.small)
                         .help("Refresh now")
                     }
 
                     // Stability & Average Controls for Top 10 Consumers
                     if appState.selectedCategory == .topConsumers {
-                        HStack(spacing: 12) {
-                            HStack(spacing: 6) {
+                        HStack(spacing: 10) {
+                            HStack(spacing: 5) {
                                 Image(systemName: "flame.fill")
                                     .foregroundColor(.red)
-                                    .font(.caption)
-                                Text("Top 10 Resource Ranking")
-                                    .font(.caption.bold())
+                                    .font(.caption2)
+                                Text("Top 10 Consumers")
+                                    .font(.caption2.bold())
                             }
 
                             Spacer()
 
-                            // Rolling Average Window Picker
-                            Picker("Average Window", selection: $appState.historyWindowMinutes) {
+                            Picker("Window", selection: $appState.historyWindowMinutes) {
                                 Text("Last 5m").tag(5)
                                 Text("Last 15m").tag(15)
                                 Text("Last 30m").tag(30)
-                                Text("Last 1 hour (Default)").tag(60)
-                                Text("Last 2 hours").tag(120)
+                                Text("Last 1h (Default)").tag(60)
+                                Text("Last 2h").tag(120)
                             }
                             .pickerStyle(.menu)
-                            .font(.caption)
+                            .font(.caption2)
+                            .controlSize(.small)
                             .onChange(of: appState.historyWindowMinutes) { _ in
                                 appState.recalculateTopConsumersSnapshot()
                             }
 
-                            // Live Update Toggle Tick Box
                             Toggle(isOn: $appState.liveTopConsumersUpdate) {
-                                Text("Live Updates")
-                                    .font(.caption)
+                                Text("Live")
+                                    .font(.caption2)
                             }
                             .toggleStyle(.checkbox)
-                            .help("When unchecked, rankings remain stable over the rolling average window")
+                            .controlSize(.small)
 
                             if !appState.liveTopConsumersUpdate {
-                                Button {
+                                Button("Recalculate") {
                                     appState.recalculateTopConsumersSnapshot()
-                                } label: {
-                                    Label("Recalculate", systemImage: "arrow.triangle.2.circlepath")
-                                        .font(.caption2)
                                 }
                                 .buttonStyle(.bordered)
-                                .controlSize(.small)
+                                .controlSize(.mini)
                             }
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
                         .background(Color.red.opacity(0.08))
-                        .cornerRadius(8)
+                        .cornerRadius(6)
                     }
 
                     // High Resource Warning Banner if present
                     if let alert = appState.recentHighUsageAlert {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 6) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundColor(.orange)
+                                .font(.caption2)
                             Text(alert)
-                                .font(.caption.weight(.medium))
-                                .foregroundColor(.primary)
+                                .font(.caption2.weight(.medium))
                             Spacer()
                             Button {
                                 appState.recentHighUsageAlert = nil
@@ -200,14 +202,14 @@ public struct DashboardView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
                         .background(Color.orange.opacity(0.12))
-                        .cornerRadius(8)
-                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .cornerRadius(6)
                     }
                 }
-                .padding(14)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
                 .background(Color.primary.opacity(0.02))
 
                 Divider()
@@ -215,14 +217,14 @@ public struct DashboardView: View {
                 if appState.filteredProcesses.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: appState.selectedCategory == .topConsumers ? "flame" : "network.slash")
-                            .font(.system(size: 40))
+                            .font(.system(size: 36))
                             .foregroundColor(.secondary.opacity(0.4))
-                            .padding(.top, 50)
+                            .padding(.top, 40)
                         Text(appState.selectedCategory == .topConsumers ? "No high consumers found" : "No active ports found")
                             .font(.headline)
                             .foregroundColor(.secondary)
                         Text("Try clearing your search query or changing category filters.")
-                            .font(.subheadline)
+                            .font(.caption)
                             .foregroundColor(.secondary.opacity(0.8))
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -245,7 +247,7 @@ public struct DashboardView: View {
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 }
-                                .padding(.vertical, 4)
+                                .padding(.vertical, 2)
                             }
                         }
                     }
@@ -265,7 +267,7 @@ public struct DashboardView: View {
                     if let msg = appState.statusMessage {
                         Text(msg)
                             .font(.caption.bold())
-                            .foregroundColor(CosmosTheme.techTeal)
+                            .foregroundColor(.accentColor)
                             .transition(.opacity)
                     } else {
                         Text("Total Memory: \(appState.formattedTotalMemory)")
@@ -273,20 +275,19 @@ public struct DashboardView: View {
                             .foregroundColor(.secondary)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(Color.primary.opacity(0.03))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(Color.primary.opacity(0.02))
             }
-            .navigationTitle(appState.selectedCategory.rawValue)
-            .frame(minWidth: 420)
+            .frame(minWidth: 400)
         } detail: {
             if let selected = appState.selectedProcess {
                 ProcessDetailView(appState: appState, process: selected)
-                    .frame(minWidth: 320, idealWidth: 360)
+                    .frame(minWidth: 300, idealWidth: 340)
             } else {
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                     Image(systemName: "cursorarrow.click.2")
-                        .font(.system(size: 36))
+                        .font(.system(size: 32))
                         .foregroundColor(.secondary.opacity(0.4))
                     Text("Select a port or process to inspect details")
                         .font(.subheadline)
