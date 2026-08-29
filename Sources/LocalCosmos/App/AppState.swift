@@ -178,8 +178,8 @@ public final class AppState: ObservableObject {
         // If live update is disabled and snapshot is fresh (< 20 seconds), return stable cached snapshot
         if !liveTopConsumersUpdate && !cachedTopConsumersSnapshot.isEmpty && now.timeIntervalSince(lastTopConsumersComputeTime) < 20 {
             // Keep current active processes updated in place without reordering
-            let procMap = Dictionary(uniqueKeysWithValues: processes.map { ($0.pid, $0) })
-            let updated = cachedTopConsumersSnapshot.compactMap { procMap[$0.pid] }
+            let procMap = Dictionary(processes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let updated = cachedTopConsumersSnapshot.compactMap { procMap[$0.id] }
             if !updated.isEmpty {
                 return updated
             }
