@@ -1,60 +1,99 @@
 import SwiftUI
-import AppKit
 
 public struct AppLogoView: View {
     public var size: CGFloat = 32
+    public var showGlow: Bool = true
 
-    public init(size: CGFloat = 32) {
+    public init(size: CGFloat = 32, showGlow: Bool = true) {
         self.size = size
+        self.showGlow = showGlow
     }
 
     public var body: some View {
-        Group {
-            if let image = loadAppIcon() {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: size, height: size)
-                    .clipShape(RoundedRectangle(cornerRadius: size * 0.22))
-                    .shadow(color: Color.cyan.opacity(0.35), radius: 4, x: 0, y: 2)
-            } else {
-                ZStack {
-                    RoundedRectangle(cornerRadius: size * 0.22)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(red: 0.1, green: 0.12, blue: 0.18), Color(red: 0.05, green: 0.06, blue: 0.1)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
+        ZStack {
+            // Background Glow Layer (Transparent canvas, only the glyph glows)
+            if showGlow {
+                AtomicGlyphShape(lineWidth: max(1.5, size * 0.07))
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [CosmosTheme.neonCyan.opacity(0.6), CosmosTheme.electricViolet.opacity(0.6)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
                         )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: size * 0.22)
-                                .strokeBorder(Color.cyan.opacity(0.5), lineWidth: 1)
-                        )
-                        .frame(width: size, height: size)
-
-                    Image(systemName: "atom")
-                        .font(.system(size: size * 0.55, weight: .semibold))
-                        .foregroundColor(.cyan)
-                }
+                    )
+                    .blur(radius: size * 0.12)
             }
+
+            // Crisp Vector Foreground Glyph
+            AtomicGlyphShape(lineWidth: max(1.2, size * 0.06))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [CosmosTheme.neonCyan, CosmosTheme.electricViolet],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+            // Luminous Center Socket Sphere
+            Circle()
+                .fill(
+                    RadialGradient(
+                        gradient: Gradient(colors: [.white, CosmosTheme.neonCyan, CosmosTheme.neonCyan.opacity(0.8)]),
+                        center: .center,
+                        startRadius: 0,
+                        endRadius: size * 0.14
+                    )
+                )
+                .frame(width: size * 0.28, height: size * 0.28)
+                .shadow(color: CosmosTheme.neonCyan.opacity(0.9), radius: size * 0.15)
+
+            // Orbit Node Accents
+            Circle()
+                .fill(CosmosTheme.neonCyan)
+                .frame(width: max(2, size * 0.09), height: max(2, size * 0.09))
+                .offset(x: -size * 0.32, y: -size * 0.12)
+                .shadow(color: CosmosTheme.neonCyan, radius: 2)
+
+            Circle()
+                .fill(CosmosTheme.electricViolet)
+                .frame(width: max(2, size * 0.09), height: max(2, size * 0.09))
+                .offset(x: size * 0.32, y: size * 0.12)
+                .shadow(color: CosmosTheme.electricViolet, radius: 2)
         }
+        .frame(width: size, height: size)
+        .background(Color.clear) // 100% Transparent background (no box/squircle)
     }
+}
 
-    private func loadAppIcon() -> NSImage? {
-        // Try Bundle resources first
-        if let resourcePath = Bundle.main.path(forResource: "app_icon", ofType: "png"),
-           let img = NSImage(contentsOfFile: resourcePath) {
-            return img
+/// Native vector geometry for the intersecting continuous orbital ellipses
+private struct AtomicGlyphShape: View {
+    var lineWidth: CGFloat = 2.0
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            ZStack {
+                // Orbit 1: Rotated -45 degrees
+                Ellipse()
+                    .stroke(lineWidth: lineWidth)
+                    .frame(width: w * 0.88, height: h * 0.42)
+                    .rotationEffect(.degrees(-45))
+
+                // Orbit 2: Rotated +45 degrees
+                Ellipse()
+                    .stroke(lineWidth: lineWidth)
+                    .frame(width: w * 0.88, height: h * 0.42)
+                    .rotationEffect(.degrees(45))
+
+                // Outer Concentric Guide Ring (subtle)
+                Circle()
+                    .stroke(lineWidth: max(0.8, lineWidth * 0.5))
+                    .opacity(0.4)
+                    .frame(width: w * 0.94, height: h * 0.94)
+            }
+            .frame(width: w, height: h)
         }
-
-        // Try local Assets folder fallback during development
-        let localPath = "Assets/app_icon.png"
-        if FileManager.default.fileExists(atPath: localPath),
-           let img = NSImage(contentsOfFile: localPath) {
-            return img
-        }
-
-        return nil
     }
 }

@@ -14,19 +14,21 @@ public struct DashboardView: View {
                 Section("Views & Categories") {
                     ForEach(ServiceCategory.allCases) { category in
                         NavigationLink(value: category) {
-                            HStack {
+                            HStack(spacing: 8) {
                                 Image(systemName: category.iconName)
                                     .foregroundColor(category.color)
                                     .frame(width: 20)
                                 Text(category.rawValue)
+                                    .font(.system(size: 13, weight: appState.selectedCategory == category ? .semibold : .regular))
                                 Spacer()
                                 let count = countForCategory(category)
                                 if count > 0 {
                                     Text("\(count)")
-                                        .font(.caption.bold())
+                                        .font(.system(size: 11, weight: .bold, design: .rounded))
                                         .foregroundColor(category == .topConsumers ? .red : .secondary)
                                 }
                             }
+                            .padding(.vertical, 2)
                         }
                     }
                 }
@@ -50,37 +52,43 @@ public struct DashboardView: View {
             }
             .listStyle(.sidebar)
             .navigationTitle("LocalCosmos")
-            .frame(minWidth: 220, idealWidth: 240)
+            .frame(minWidth: 230, idealWidth: 250)
         } content: {
             // Main Content: List of Processes & Ports
             VStack(spacing: 0) {
                 // Branded Header & Search Bar
-                VStack(spacing: 8) {
-                    HStack(spacing: 12) {
-                        // App Icon & Title in the main bar
-                        HStack(spacing: 9) {
-                            AppLogoView(size: 32)
+                VStack(spacing: 10) {
+                    HStack(spacing: 14) {
+                        // Floating Transparent Neon Atomic Logo
+                        HStack(spacing: 10) {
+                            AppLogoView(size: 34)
 
                             VStack(alignment: .leading, spacing: 1) {
                                 Text("LocalCosmos")
-                                    .font(.headline)
-                                    .fontWeight(.bold)
+                                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(
+                                        LinearGradient(
+                                            colors: [CosmosTheme.neonCyan, CosmosTheme.electricViolet],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
                                 Text("Port & Process Inspector")
-                                    .font(.caption2)
+                                    .font(.system(size: 10, weight: .medium))
                                     .foregroundColor(.secondary)
                             }
                         }
 
                         Spacer()
 
-                        // Search Field
+                        // Neon-accented Search Field
                         HStack(spacing: 6) {
                             Image(systemName: "magnifyingglass")
-                                .foregroundColor(.secondary)
-                                .font(.system(size: 11))
+                                .foregroundColor(CosmosTheme.neonCyan.opacity(0.8))
+                                .font(.system(size: 12))
                             TextField("Search port, service, PID, or command...", text: $appState.searchQuery)
                                 .textFieldStyle(.plain)
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                             if !appState.searchQuery.isEmpty {
                                 Button {
                                     appState.searchQuery = ""
@@ -91,10 +99,15 @@ public struct DashboardView: View {
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(6)
-                        .background(Color.primary.opacity(0.06))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.primary.opacity(0.05))
                         .cornerRadius(8)
-                        .frame(maxWidth: 280)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .strokeBorder(CosmosTheme.neonCyan.opacity(0.2), lineWidth: 1)
+                        )
+                        .frame(maxWidth: 300)
 
                         // Auto-refresh menu
                         Picker("", selection: $appState.autoRefreshInterval) {
@@ -105,7 +118,7 @@ public struct DashboardView: View {
                             Text("Manual").tag(0.0)
                         }
                         .pickerStyle(.menu)
-                        .frame(width: 100)
+                        .frame(width: 105)
                         .onChange(of: appState.autoRefreshInterval) { _ in
                             appState.setupTimer()
                         }
@@ -114,6 +127,8 @@ public struct DashboardView: View {
                             Task { await appState.refresh() }
                         } label: {
                             Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(CosmosTheme.neonCyan)
                                 .rotationEffect(.degrees(appState.isLoading ? 360 : 0))
                                 .animation(appState.isLoading ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: appState.isLoading)
                         }
@@ -198,7 +213,7 @@ public struct DashboardView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                     }
                 }
-                .padding(12)
+                .padding(14)
                 .background(Color.primary.opacity(0.02))
 
                 Divider()
@@ -256,7 +271,7 @@ public struct DashboardView: View {
                     if let msg = appState.statusMessage {
                         Text(msg)
                             .font(.caption.bold())
-                            .foregroundColor(.accentColor)
+                            .foregroundColor(CosmosTheme.neonCyan)
                             .transition(.opacity)
                     } else {
                         Text("Total Memory: \(appState.formattedTotalMemory)")

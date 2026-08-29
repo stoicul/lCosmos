@@ -12,7 +12,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
 
-        // 1. Setup Status Bar Menu Item (clean icon only, no numbers)
+        // 1. Setup Status Bar Menu Item with clean Neon Atomic icon
         setupStatusBarItem()
 
         // 2. Open and focus the Main Dashboard Window on launch
@@ -25,16 +25,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             let hostingController = NSHostingController(rootView: dashboardView)
 
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 1000, height: 650),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                contentRect: NSRect(x: 0, y: 0, width: 1020, height: 660),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
             )
             window.title = "LocalCosmos — Local Port & Process Inspector"
-            window.minSize = NSSize(width: 820, height: 520)
+            window.minSize = NSSize(width: 840, height: 520)
             window.isReleasedWhenClosed = false
             window.contentViewController = hostingController
             window.center()
+            window.titlebarAppearsTransparent = true
             window.setFrameAutosaveName("LocalCosmosMainWindowAutosave")
             self.mainWindow = window
         }
@@ -44,11 +45,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupStatusBarItem() {
-        // Clean menu bar icon without number badge
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
-            let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
-            if let img = NSImage(systemSymbolName: "network", accessibilityDescription: "LocalCosmos")?.withSymbolConfiguration(config) {
+            let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
+            if let img = NSImage(systemSymbolName: "atom", accessibilityDescription: "LocalCosmos")?.withSymbolConfiguration(config) {
                 img.isTemplate = true
                 button.image = img
             }
@@ -60,7 +60,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         self.statusItem = item
 
         let popover = NSPopover()
-        popover.contentSize = NSSize(width: 390, height: 480)
+        popover.contentSize = NSSize(width: 395, height: 490)
         popover.behavior = .transient
         let popupView = MenuBarPopupView(appState: appState) { [weak self] in
             self?.popover?.performClose(nil)
