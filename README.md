@@ -1,29 +1,29 @@
 # 🪐 LocalCosmos
 
-**LocalCosmos** is a high-performance local port and process inspector utility engineered for developers to inspect, monitor, profile, and control local development servers, background services, AI engines, and network ports.
+**LocalCosmos** is a fast, local-first desktop port and process inspector engineered for developers and power users to inspect listening ports, profile running services, monitor CPU and memory usage, and terminate rogue process trees cleanly.
 
 ## 💻 Platforms
 
-LocalCosmos is available for both macOS and Windows:
+LocalCosmos is built as two dedicated native platform editions:
 
-- **[macOS](./macos)**: Native macOS menu bar and dashboard utility built with Swift and SwiftUI.
-- **[Windows](./windows)**: Windows desktop application built with Tauri v2 (Rust backend) and React + TypeScript + Tailwind CSS.
+- **[macOS](./macos)**: Native macOS menu bar and dashboard inspector built with **Swift & SwiftUI** + AppKit (`lsof` / `ps` scanning and POSIX process control).
+- **[Windows](./windows)**: Windows desktop application built with **Tauri 2 (WebView2)**, **React 19 + TypeScript + Tailwind CSS**, and a **Rust** backend powered by `sysinfo` and `netstat`.
 
 ---
 
 ### 🍎 macOS Edition (`macos/`)
-- Swift & SwiftUI native implementation.
-- Menu bar popup and full floating dashboard.
-- Automatic monorepo and workspace folder derivation.
-- Live vector CPU & Memory curves, diagnostic crash logs, and session history.
-- System-wide desktop notification banners with click-to-focus.
-- Graceful termination, force kill, and process tree termination.
-- For complete features and build/install scripts, see [macOS README](./macos/README.md).
+- Native Swift 5.9 + SwiftUI + AppKit (`macOS 13+`) with zero external SPM dependencies.
+- Menu bar popover and full floating dashboard with the Observatory `l` Emerald-Teal brand mark.
+- Automatic monorepo and workspace folder derivation (`CWD` inspection) for generic runtimes (`node`, `python`, `Next.js`, `Vite`).
+- Process Trackers with 1-second live CPU & RSS memory vector charts, crash/exit diagnostics, and persistent session history (`LOCAL_COSMOS_TRACK=1` / `--track-cosmos`).
+- System-wide desktop alert banners (`80% CPU` / `1.5 GB Memory`) with click-to-focus.
+- Graceful termination (`SIGTERM`), force kill (`SIGKILL`), recursive process tree termination, and CLI port audit mode (`--scan`, `--scan --udp`).
+- For build and `/Applications/LocalCosmos.app` install instructions, see [macOS README](./macos/README.md).
 
 ### 🪟 Windows Edition (`windows/`)
-- Tauri v2 (Rust backend) + React 19 + TypeScript + Tailwind CSS.
-- Fast Windows socket and TCP/UDP listener enumeration.
-- Windows process tree control (graceful `taskkill` and terminate tree).
-- Live charts for CPU% and memory profiling.
-- Tray integration and dark mode UI.
+- Tauri 2 (WebView2) + React 19 + TypeScript + Tailwind CSS + Rust (`sysinfo`, `tauri-plugin-shell`).
+- Fast Windows TCP/UDP listening port and active network application enumeration via `netstat -ano` and `sysinfo`.
+- Automatic service categorization (AI & ML, Frontend & Web, Backend & API, IDEs, Browsers, Databases, Containers, Tunnels, Productivity, Games) and app grouping.
+- Process Trackers with real-time CPU% and memory charts, rolling average top consumers (`5m`–`2h`), and process tree control (`taskkill` `/F` `/T`).
+- System tray integration and dark-mode dashboard UI.
 - For dev setup and build instructions, see [Windows README](./windows/README.md).

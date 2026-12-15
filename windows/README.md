@@ -1,32 +1,24 @@
-# React + TypeScript + Vite
+# 🪟 LocalCosmos — Windows Edition
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Native Windows port and process inspector built with **Tauri 2 (WebView2)**, **React 19 + TypeScript + Tailwind CSS**, and a **Rust** backend (`src-tauri/`) powered by `sysinfo` and `netstat`.
 
-Currently, two official plugins are available:
+## Quick Commands
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```powershell
+# Install frontend dependencies
+npm ci
 
-## React Compiler
+# Lint frontend
+npm run lint
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+# Typecheck & build frontend bundle
+npm run build
 
-## Expanding the Oxlint configuration
+# Run the desktop app in development mode
+npm run tauri dev
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+# Build release executable and MSI / NSIS installers
+npm run tauri build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+For the platform overview and macOS edition, see [../README.md](../README.md).
