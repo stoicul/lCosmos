@@ -19,6 +19,12 @@ mkdir -p "$RESOURCES_DIR"
 cp ".build/release/$APP_NAME" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
 
+# Generate icon if Assets/AppIcon.icns is missing or out of date
+if [ -f "scripts/generate_transparent_icon.swift" ] && { [ ! -f "Assets/AppIcon.icns" ] || [ "scripts/generate_transparent_icon.swift" -nt "Assets/AppIcon.icns" ]; }; then
+    echo "🎨 Generating AppIcon.icns..."
+    swift scripts/generate_transparent_icon.swift || true
+fi
+
 # Copy icons & resources
 if [ -f "Assets/AppIcon.icns" ]; then
     cp "Assets/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"

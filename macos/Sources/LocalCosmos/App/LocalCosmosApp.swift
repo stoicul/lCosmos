@@ -109,7 +109,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
         self.popover = popover
     }
 
-    /// Renders the exact Minimalist Orbital brand logo as a high-resolution macOS menu bar template image
+    /// Renders the Observatory 'l' orbital brand logo as a high-resolution macOS menu bar template image
     private func createMenuBarLogoImage() -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let image = NSImage(size: size, flipped: false) { rect in
@@ -122,33 +122,49 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
             ctx.setStrokeColor(NSColor.black.cgColor)
             ctx.setFillColor(NSColor.black.cgColor)
 
-            // 1. Sweeping Orbit Ellipse (rotated -32 deg)
+            // 1. Tilted orbital ring (-32 deg in Y-up matches +32 deg in Y-down)
             ctx.saveGState()
             ctx.translateBy(x: center.x, y: center.y)
             ctx.rotate(by: -32 * .pi / 180)
-            ctx.setLineWidth(1.0)
-            ctx.strokeEllipse(in: CGRect(x: -w * 0.47, y: -h * 0.21, width: w * 0.94, height: h * 0.42))
-            ctx.restoreGState()
-
-            // 2. Central Cosmos Circle
-            ctx.setLineWidth(1.35)
-            let circleRect = CGRect(x: center.x - w * 0.32, y: center.y - h * 0.32, width: w * 0.64, height: h * 0.64)
-            ctx.strokeEllipse(in: circleRect)
-
-            // 3. Port Socket Cut-out Notch at bottom right (rotated 45 deg)
-            ctx.saveGState()
-            ctx.translateBy(x: center.x + w * 0.19, y: center.y - h * 0.19)
-            ctx.rotate(by: 45 * .pi / 180)
             ctx.setLineWidth(1.1)
-            ctx.stroke(CGRect(x: -1.5, y: -2, width: 3, height: 4))
+            ctx.strokeEllipse(in: CGRect(x: -w * 0.44, y: -h * 0.17, width: w * 0.88, height: h * 0.34))
             ctx.restoreGState()
 
-            // 4. Center 3 Network State Indicator Dots
-            let dotR: CGFloat = 1.05
-            let spacing: CGFloat = 2.4
-            ctx.fillEllipse(in: CGRect(x: center.x - spacing - dotR, y: center.y - dotR, width: dotR * 2, height: dotR * 2))
-            ctx.fillEllipse(in: CGRect(x: center.x - dotR, y: center.y - dotR, width: dotR * 2, height: dotR * 2))
-            ctx.fillEllipse(in: CGRect(x: center.x + spacing - dotR, y: center.y - dotR, width: dotR * 2, height: dotR * 2))
+            // 2. Filled central planet core
+            let coreR = w * 0.27
+            let coreRect = CGRect(x: center.x - coreR, y: center.y - coreR, width: coreR * 2, height: coreR * 2)
+            ctx.fillEllipse(in: coreRect)
+
+            // 3. Punch out Observatory 'l' glyph and orbital node cleanly
+            let pt: (CGFloat, CGFloat) -> CGPoint = { x, y in
+                let sx = 50.0 + (x - 50.0) * 1.2
+                let sy = 50.0 + (y - 50.0) * 1.2
+                return CGPoint(x: sx * 0.01 * w, y: (100.0 - sy) * 0.01 * h)
+            }
+
+            ctx.saveGState()
+            ctx.setBlendMode(.destinationOut)
+
+            let lPath = CGMutablePath()
+            lPath.move(to: pt(49.0, 35.6))
+            lPath.addLine(to: pt(49.0, 55.2))
+            lPath.addCurve(to: pt(53.3, 59.1), control1: pt(49.0, 57.8), control2: pt(50.5, 59.1))
+            lPath.addCurve(to: pt(56.5, 58.2), control1: pt(54.5, 59.1), control2: pt(55.6, 58.8))
+            lPath.addLine(to: pt(57.5, 61.2))
+            lPath.addCurve(to: pt(52.2, 62.5), control1: pt(56.0, 62.0), control2: pt(54.2, 62.5))
+            lPath.addCurve(to: pt(45.0, 55.3), control1: pt(47.4, 62.5), control2: pt(45.0, 59.9))
+            lPath.addLine(to: pt(45.0, 40.4))
+            lPath.addLine(to: pt(41.8, 40.4))
+            lPath.addCurve(to: pt(45.0, 37.4), control1: pt(42.0, 38.8), control2: pt(43.0, 37.7))
+            lPath.closeSubpath()
+
+            ctx.addPath(lPath)
+            ctx.fillPath()
+
+            let nodeCenter = pt(57.6, 43.8)
+            let nodeR: CGFloat = 0.75
+            ctx.fillEllipse(in: CGRect(x: nodeCenter.x - nodeR, y: nodeCenter.y - nodeR, width: nodeR * 2, height: nodeR * 2))
+            ctx.restoreGState()
 
             return true
         }
