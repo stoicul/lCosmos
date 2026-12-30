@@ -1,1087 +1,558 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import {
-  Grid,
-  Activity,
-  Flame,
-  Brain,
-  Globe,
-  Server,
-  Database,
-  Box,
-  Link,
-  Cpu,
-  MoreHorizontal,
-  Search,
-  RotateCw,
-  Star,
-  AlertTriangle,
-  X,
-  Code2,
-  Compass,
-  ChevronDown,
-  ChevronRight,
-  Layers,
-  Gamepad2,
-  AppWindow
-} from 'lucide-react';
-import './index.css';
+import { AlertTriangle, PlugZap, RotateCw, Search, Star, X } from 'lucide-react';
 import { AppLogo } from './components/AppLogo';
-import { ProcessDetail, type PortProcess } from './components/ProcessDetail';
-import { TrackersView } from './components/TrackersView';
+import { ConfirmDialog, type ConfirmRequest } from './components/ConfirmDialog';
+import { ConnectDialog } from './components/ConnectDialog';
 import { ContextMenu, type ContextMenuState } from './components/ContextMenu';
+import { HostBar } from './components/HostBar';
+import { HostSwitcher } from './components/HostSwitcher';
+import { ProcessList, type SortKey } from './components/ProcessList';
+import { ProcessDetail } from './components/ProcessDetail';
+import { Sidebar, type Filters } from './components/Sidebar';
+import { TrackersView } from './components/TrackersView';
+import { CATEGORIES } from './lib/categories';
+import { fmtBytes } from './lib/format';
+import { usePersistent } from './lib/persist';
+import {
+  byPid, isSame, keyOf, LOCAL, toError,
+  type HostInfo, type HostProfile, type KillMode, type LinkState, type PortProcess, type RemoteError, type ScanResult, type TrackedSession,
+} from './lib/types';
 
-interface CategoryMeta {
-  label: string;
-  icon: any;
-  color: string;
+const DEFAULT_FILTERS: Filters = { hideSystem: true, showAll: false, showHidden: false, alerts: true, alertCpu: 50, alertMemoryGb: 1.5 };
+/** Errors after which the connection still works. */
+const PASSING = ['request', 'timeout', 'invalid'];
+
+const without = (links: Record<string, LinkState>, id: string) =>
+  Object.fromEntries(Object.entries(links).filter(([key]) => key !== id));
+const score = (p: PortProcess) => p.composite_score ?? 0;
+const top10 = (list: PortProcess[]) => byPid(list).sort((a, b) => score(b) - score(a)).slice(0, 10);
+
+/** Brings tracked sessions up to date with a scan and picks up processes that asked to be tracked. */
+function updateSessions(sessions: TrackedSession[], processes: PortProcess[]): TrackedSession[] {
+  const now = Date.now();
+  const next = sessions.map(s => {
+    if (s.ended) return s;
+    const p = processes.find(x => isSame(x, s));
+    if (!p) return { ...s, ended: { at: now, reason: 'exited' as const } };
+    return { ...s, cpu: p.cpu, memory: p.memory, peakCpu: Math.max(s.peakCpu, p.cpu), peakMemory: Math.max(s.peakMemory, p.memory) };
+  });
+  const fresh = byPid(processes).filter(p => p.auto_track && !sessions.some(s => isSame(s, p)));
+  return [...fresh.map(newSession), ...next];
 }
 
-const CATEGORIES: Record<string, CategoryMeta> = {
-  all:          { label: 'All',                   icon: Grid,            color: '#A1A1AA' },
-  favorites:    { label: 'Favorites',             icon: Star,            color: '#F59E0B' },
-  trackers:     { label: 'Process Trackers',      icon: Activity,        color: '#2563EB' },
-  topConsumers: { label: 'Top 10 Consumers',      icon: Flame,           color: '#EF4444' },
-  ai:           { label: 'AI & Machine Learning', icon: Brain,           color: '#EC4899' },
-  ide:          { label: 'IDEs & Editors',        icon: Code2,           color: '#818CF8' },
-  browser:      { label: 'Web Browsers',          icon: Compass,         color: '#0EA5E9' },
-  games:        { label: 'Games & Gaming',        icon: Gamepad2,        color: '#F43F5E' },
-  productivity: { label: 'Productivity & Apps',   icon: AppWindow,       color: '#A855F7' },
-  web:          { label: 'Frontend & Web',        icon: Globe,           color: '#06B6D4' },
-  backend:      { label: 'Backend & API',         icon: Server,          color: '#10B981' },
-  database:     { label: 'Database & Vector',     icon: Database,        color: '#8B5CF6' },
-  container:    { label: 'Containers & VMs',      icon: Box,             color: '#3B82F6' },
-  tunnel:       { label: 'Tunnels & Proxies',     icon: Link,            color: '#F97316' },
-  system:       { label: 'System & OS',           icon: Cpu,             color: '#6B7280' },
-  other:        { label: 'Other Services',        icon: MoreHorizontal,  color: '#6366F1' },
-};
-
-function getSubprocessBadgeStyle(role?: string): { bg: string; text: string; border: string } {
-  if (!role) return { bg: 'bg-zinc-800/80', text: 'text-zinc-400', border: 'border-zinc-700/50' };
-  const r = role.toLowerCase();
-  if (r.includes('renderer')) {
-    return { bg: 'bg-purple-500/15', text: 'text-purple-300', border: 'border-purple-500/30' };
-  }
-  if (r.includes('gpu')) {
-    return { bg: 'bg-amber-500/15', text: 'text-amber-300', border: 'border-amber-500/30' };
-  }
-  if (r.includes('network')) {
-    return { bg: 'bg-sky-500/15', text: 'text-sky-300', border: 'border-sky-500/30' };
-  }
-  if (r.includes('extension')) {
-    return { bg: 'bg-indigo-500/15', text: 'text-indigo-300', border: 'border-indigo-500/30' };
-  }
-  if (r.includes('language server') || r.includes('lsp')) {
-    return { bg: 'bg-cyan-500/15', text: 'text-cyan-300', border: 'border-cyan-500/30' };
-  }
-  if (r.includes('audio') || r.includes('storage') || r.includes('utility')) {
-    return { bg: 'bg-teal-500/15', text: 'text-teal-300', border: 'border-teal-500/30' };
-  }
-  if (r.includes('crashpad') || r.includes('crash')) {
-    return { bg: 'bg-zinc-700/40', text: 'text-zinc-400', border: 'border-zinc-600/40' };
-  }
-  if (r.includes('script') || r.includes('python')) {
-    return { bg: 'bg-emerald-500/15', text: 'text-emerald-300', border: 'border-emerald-500/30' };
-  }
-  return { bg: 'bg-blue-500/15', text: 'text-blue-300', border: 'border-blue-500/30' };
-}
-
-function fmtBytes(bytes: number): string {
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
-  if (bytes < 1073741824) return (bytes / 1048576).toFixed(1) + ' MB';
-  return (bytes / 1073741824).toFixed(2) + ' GB';
+function newSession(p: PortProcess): TrackedSession {
+  return { pid: p.pid, start_time: p.start_time, name: p.process_name, since: Date.now(), cpu: p.cpu, memory: p.memory, peakCpu: p.cpu, peakMemory: p.memory };
 }
 
 export default function App() {
-  const [processes, setProcesses] = useState<PortProcess[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedProcess, setSelectedProcess] = useState<PortProcess | null>(null);
+  // ─── Machines ──────────────────────────────────────────
+  const [hosts, setHosts] = usePersistent<HostProfile[]>('hosts', []);
+  const [target, setTarget] = useState(LOCAL);
+  const [links, setLinks] = useState<Record<string, LinkState>>({});
+  const [connecting, setConnecting] = useState<{ profile: HostProfile | null; error?: RemoteError } | null>(null);
+  const [localName, setLocalName] = useState('');
+  const remoteHost = hosts.find(h => h.id === target);
+  const machine = remoteHost ? remoteHost.name || remoteHost.host : localName || 'this PC';
+  const remote = remoteHost && { host: remoteHost.host, tunnel: remoteHost.kind === 'ssh' };
 
-  // Settings & Toggles
-  const [hideSystem, setHideSystem] = useState(true);
-  const [showHiddenPorts, setShowHiddenPorts] = useState(false);
-  const [hiddenPorts, setHiddenPorts] = useState<number[]>([]);
+  // ─── Data of the current machine ───────────────────────
+  const [scan, setScan] = useState<{ target: string; result: ScanResult } | null>(null);
+  const [scanError, setScanError] = useState<{ target: string; error: RemoteError } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const result = scan?.target === target ? scan.result : null;
+  const processes = useMemo(() => result?.processes ?? [], [result]);
+  const error = scanError?.target === target ? scanError.error : null;
 
-  // Group Subprocesses by Application Setting (Persisted)
-  const [groupByApp, setGroupByApp] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('localcosmos_group_by_app');
-      return saved !== null ? JSON.parse(saved) : true;
-    } catch { return true; }
-  });
+  const [favorites, setFavorites] = usePersistent<string[]>(`favorites:${target}`, []);
+  const [hidden, setHidden] = usePersistent<string[]>(`hidden:${target}`, []);
+  const [sessions, setSessions] = usePersistent<TrackedSession[]>(`tracked:${target}`, []);
 
-  const [expandedAppGroups, setExpandedAppGroups] = useState<Record<string, boolean>>({});
+  // ─── View ──────────────────────────────────────────────
+  const [grouped, setGrouped] = usePersistent('group_by_app', true);
+  const [savedFilters, setFilters] = usePersistent<Filters>('filters', DEFAULT_FILTERS);
+  const filters = useMemo(() => ({ ...DEFAULT_FILTERS, ...savedFilters }), [savedFilters]);
+  const [cadence, setCadence] = usePersistent('cadence', 3);
+  const [sort, setSort] = usePersistent<SortKey>('sort', 'port');
+  const [windowMinutes, setWindowMinutes] = usePersistent('window_minutes', 60);
+  const [category, setCategory] = useState('all');
+  const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [frozenTop, setFrozenTop] = useState<string[] | null>(null);
+  const [mutedAlerts, setMutedAlerts] = useState<string[]>([]);
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  const [toast, setToast] = useState<{ text: string; bad: boolean } | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('localcosmos_group_by_app', JSON.stringify(groupByApp));
-    } catch {}
-  }, [groupByApp]);
-  
-  // Persistent Favorites & Tracked PIDs
-  const [favoritePorts, setFavoritePorts] = useState<number[]>(() => {
-    try {
-      const saved = localStorage.getItem('localcosmos_favorites');
-      return saved ? JSON.parse(saved) : [];
-    } catch { return []; }
-  });
-
-  const [trackedPids, setTrackedPids] = useState<number[]>(() => {
-    try {
-      const saved = localStorage.getItem('localcosmos_tracked');
-      return saved ? JSON.parse(saved) : [];
-    } catch { return []; }
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('localcosmos_favorites', JSON.stringify(favoritePorts));
-    } catch {}
-  }, [favoritePorts]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('localcosmos_tracked', JSON.stringify(trackedPids));
-    } catch {}
-  }, [trackedPids]);
-
-  const [autoRefreshInterval, setAutoRefreshInterval] = useState(3.0);
-  const [isLoading, setIsLoading] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-
-  // Top Consumers settings
-  const [historyWindowMinutes, setHistoryWindowMinutes] = useState(60);
-  const [liveTopConsumers, setLiveTopConsumers] = useState(true);
-  const [cachedTopConsumers, setCachedTopConsumers] = useState<PortProcess[]>([]);
-
-  // High Usage Alerts
-  const [enableAlerts, setEnableAlerts] = useState(true);
-  const [activeAlert, setActiveAlert] = useState<{ msg: string; pid: number } | null>(null);
-
-  // Context Menu state
-  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-
-  const fetchLock = useRef(false);
-
-  // ─── Telemetry Fetching ────────────────────────────────
-  const fetchData = useCallback(async (isManual = false) => {
-    if (fetchLock.current) return;
-    fetchLock.current = true;
-    if (isManual) setIsLoading(true);
-    try {
-      const data = await invoke<PortProcess[]>('scan_ports', { windowMinutes: historyWindowMinutes });
-      setProcesses(data);
-
-      // Check resource alerts (>80% CPU or >1500MB)
-      if (enableAlerts && data.length > 0) {
-        const runaway = data.find(p => p.cpu > 80.0 || p.memory > 1500 * 1024 * 1024);
-        if (runaway) {
-          setActiveAlert({
-            msg: `${runaway.process_name} (PID ${runaway.pid}) is using ${runaway.cpu.toFixed(1)}% CPU and ${fmtBytes(runaway.memory)} Memory`,
-            pid: runaway.pid,
-          });
-        }
-      }
-    } catch (e) {
-      console.error('Port scan error:', e);
-    } finally {
-      fetchLock.current = false;
-      setIsLoading(false);
-    }
-  }, [historyWindowMinutes, enableAlerts]);
-
-  // Auto-refresh interval timer
-  useEffect(() => {
-    fetchData();
-    if (autoRefreshInterval <= 0) return;
-    const intervalId = setInterval(() => fetchData(), autoRefreshInterval * 1000);
-    return () => clearInterval(intervalId);
-  }, [fetchData, autoRefreshInterval]);
-
-  // Keep selected process updated with live metrics
-  useEffect(() => {
-    if (!selectedProcess) return;
-    const current = processes.find(p => p.id === selectedProcess.id);
-    if (current) setSelectedProcess(current);
-  }, [processes]);
-
-  // ─── Tracking Handler ──────────────────────────────────
-  const handleToggleTrack = (pid: number) => {
-    setTrackedPids(prev => {
-      const exists = prev.includes(pid);
-      const updated = exists ? prev.filter(p => p !== pid) : [...prev, pid];
-      const proc = processes.find(p => p.pid === pid);
-      const name = proc ? proc.process_name : `PID ${pid}`;
-      flashStatus(exists ? `Stopped tracking ${name}` : `Started telemetry tracking for ${name}`);
-      return updated;
-    });
-  };
-
-  // ─── Filter Logic ──────────────────────────────────────
-  const filteredProcesses = useMemo(() => {
-    let list = processes;
-
-    // Filter hidden ports / processes
-    if (!showHiddenPorts) {
-      list = list.filter(p => !hiddenPorts.includes(p.port > 0 ? p.port : -p.pid));
-    }
-
-    // Filter system daemons
-    if (hideSystem) {
-      list = list.filter(p => p.category !== 'system');
-    }
-
-    // Category filter
-    if (selectedCategory === 'favorites') {
-      list = list.filter(p => favoritePorts.includes(p.port > 0 ? p.port : -p.pid));
-    } else if (selectedCategory === 'topConsumers') {
-      if (!liveTopConsumers && cachedTopConsumers.length > 0) {
-        list = cachedTopConsumers;
-      } else {
-        const sorted = [...list].sort((a, b) => (b.composite_score || 0) - (a.composite_score || 0));
-        list = sorted.slice(0, 10);
-      }
-    } else if (selectedCategory !== 'all' && selectedCategory !== 'trackers') {
-      list = list.filter(p => p.category === selectedCategory);
-    }
-
-    // Search query
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      list = list.filter(p =>
-        p.port.toString().includes(q) ||
-        p.process_name.toLowerCase().includes(q) ||
-        p.service_name.toLowerCase().includes(q) ||
-        p.pid.toString().includes(q) ||
-        p.cmd.toLowerCase().includes(q) ||
-        (p.subprocess_role && p.subprocess_role.toLowerCase().includes(q)) ||
-        (p.app_group && p.app_group.toLowerCase().includes(q))
-      );
-    }
-
-    return list;
-  }, [processes, selectedCategory, searchQuery, hideSystem, showHiddenPorts, hiddenPorts, favoritePorts, liveTopConsumers, cachedTopConsumers]);
-
-  // Recalculate Top Consumers snapshot
-  const handleRecalculateSnapshot = () => {
-    const list = hideSystem ? processes.filter(p => p.category !== 'system') : processes;
-    const sorted = [...list].sort((a, b) => (b.composite_score || 0) - (a.composite_score || 0));
-    setCachedTopConsumers(sorted.slice(0, 10));
-    flashStatus('Top 10 ranking snapshot refreshed');
-  };
-
-  // ─── Category Counts ──────────────────────────────────
-  const categoryCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: 0, favorites: 0, topConsumers: 10, trackers: trackedPids.length };
-    const base = hideSystem ? processes.filter(p => p.category !== 'system') : processes;
-    counts.all = base.length;
-    counts.favorites = base.filter(p => favoritePorts.includes(p.port > 0 ? p.port : -p.pid)).length;
-    counts.topConsumers = Math.min(10, base.length);
-    for (const p of base) {
-      counts[p.category] = (counts[p.category] || 0) + 1;
-    }
-    return counts;
-  }, [processes, hideSystem, favoritePorts, trackedPids]);
-
-  // ─── Group by Category ────────────────────────────────
-  const groupedProcesses = useMemo(() => {
-    if (selectedCategory === 'topConsumers') {
-      return { topConsumers: filteredProcesses };
-    }
-    const groups: Record<string, PortProcess[]> = {};
-    for (const p of filteredProcesses) {
-      if (!groups[p.category]) groups[p.category] = [];
-      groups[p.category].push(p);
-    }
-    return groups;
-  }, [filteredProcesses, selectedCategory]);
-
-  // ─── Action Handlers ──────────────────────────────────
-  const flashStatus = (msg: string) => {
-    setStatusMessage(msg);
-    setTimeout(() => setStatusMessage(null), 3000);
-  };
-
-  const handleKill = async (pid: number, mode: 'graceful' | 'force' | 'tree') => {
-    try {
-      const cmd = mode === 'graceful' ? 'kill_process' : mode === 'force' ? 'kill_process_force' : 'kill_process_tree';
-      const msg = await invoke<string>(cmd, { pid });
-      flashStatus(msg);
-      if (selectedProcess?.pid === pid) setSelectedProcess(null);
-      setTimeout(() => fetchData(true), 400);
-    } catch (e) {
-      flashStatus('Error: ' + e);
-    }
-  };
-
-  const handleKillAppGroup = async (groupPids: number[], groupName: string) => {
-    const uniquePids = Array.from(new Set(groupPids));
-    for (const pid of uniquePids) {
-      await handleKill(pid, 'tree');
-    }
-    flashStatus(`Terminated ${uniquePids.length} process(es) in ${groupName}`);
-  };
-
-  const toggleFavorite = (procOrPort: PortProcess | number, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    const key = typeof procOrPort === 'number' ? procOrPort : (procOrPort.port > 0 ? procOrPort.port : -procOrPort.pid);
-    const label = typeof procOrPort === 'number'
-      ? `port ${procOrPort}`
-      : procOrPort.port > 0
-      ? `port ${procOrPort.port}`
-      : `${procOrPort.process_name} (PID ${procOrPort.pid})`;
-    setFavoritePorts(prev => {
-      const exists = prev.includes(key);
-      flashStatus(exists ? `Removed ${label} from favorites` : `Added ${label} to favorites`);
-      return exists ? prev.filter(p => p !== key) : [...prev, key];
-    });
-  };
-
-  const toggleHide = (procOrPort: PortProcess | number) => {
-    const key = typeof procOrPort === 'number' ? procOrPort : (procOrPort.port > 0 ? procOrPort.port : -procOrPort.pid);
-    const label = typeof procOrPort === 'number'
-      ? `port ${procOrPort}`
-      : procOrPort.port > 0
-      ? `port ${procOrPort.port}`
-      : `${procOrPort.process_name} (PID ${procOrPort.pid})`;
-    setHiddenPorts(prev => {
-      const exists = prev.includes(key);
-      flashStatus(`${label} ${exists ? 'unhidden' : 'hidden'}`);
-      return exists ? prev.filter(p => p !== key) : [...prev, key];
-    });
-  };
-
-  const handleOpenBrowser = (port: number) => {
-    invoke('open_in_browser', { url: `http://localhost:${port}` });
-  };
-
-  const handleRevealExplorer = (path: string) => {
-    if (path) invoke('open_in_explorer', { path });
-  };
-
-  const handleSearchOnline = (proc: PortProcess) => {
-    const term = encodeURIComponent(`${proc.process_name} ${proc.service_name} port ${proc.port}`);
-    invoke('open_in_browser', { url: `https://www.google.com/search?q=${term}` });
-  };
-
-  const totalMemoryUsage = useMemo(() => {
-    const total = filteredProcesses.reduce((acc, p) => acc + p.memory, 0);
-    return fmtBytes(total);
-  }, [filteredProcesses]);
-
-  // Keyboard shortcut: Esc to close inspector
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setSelectedProcess(null);
-        setContextMenu(null);
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+  const toastTimer = useRef(0);
+  const flash = useCallback((text: string, bad = false) => {
+    window.clearTimeout(toastTimer.current);
+    setToast({ text, bad });
+    toastTimer.current = window.setTimeout(() => setToast(null), bad ? 7000 : 3500);
   }, []);
 
-  const toggleAppGroup = (groupKey: string) => {
-    setExpandedAppGroups(prev => ({
-      ...prev,
-      [groupKey]: !prev[groupKey]
-    }));
+  // ─── Scanning ──────────────────────────────────────────
+  const targetRef = useRef(target);
+  const sessionsRef = useRef(sessions);
+  useEffect(() => { targetRef.current = target; sessionsRef.current = sessions; });
+  const busy = useRef(new Set<string>());
+
+  const refresh = useCallback(async () => {
+    if (busy.current.has(target)) return;
+    busy.current.add(target);
+    setLoading(true);
+    try {
+      const includePids = sessionsRef.current.filter(s => !s.ended).map(s => s.pid);
+      const next = await invoke<ScanResult>('scan', { target, windowMinutes, includeAll: filters.showAll, includePids });
+      if (target === LOCAL) setLocalName(next.host.hostname);
+      if (targetRef.current !== target) return;
+      setScan({ target, result: next });
+      setScanError(null);
+      const updated = updateSessions(sessionsRef.current, next.processes);
+      const exited = updated.find(s => s.ended?.reason === 'exited' && sessionsRef.current.some(o => isSame(o, s) && !o.ended));
+      if (exited) flash(`${exited.name} (PID ${exited.pid}) has exited`, true);
+      if (updated.length) setSessions(updated);
+    } catch (e) {
+      const err = toError(e);
+      setScanError({ target, error: err });
+      if (target !== LOCAL && !PASSING.includes(err.kind)) setLinks(l => (l[target] ? { ...l, [target]: 'lost' } : l));
+    } finally {
+      busy.current.delete(target);
+      setLoading(false);
+    }
+  }, [target, windowMinutes, filters.showAll, flash, setSessions]);
+
+  const live = target === LOCAL || links[target] === 'connected';
+  useEffect(() => {
+    if (!live) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    refresh();
+    if (cadence <= 0) return;
+    const id = setInterval(refresh, cadence * 1000);
+    return () => clearInterval(id);
+  }, [refresh, cadence, live]);
+
+  // ─── Switching machines ────────────────────────────────
+  const switchTo = useCallback((id: string) => {
+    setTarget(id);
+    setSelectedId(null);
+    setMenu(null);
+    setConfirm(null);
+    setFrozenTop(null);
+    setScanError(null);
+  }, []);
+
+  const connect = useCallback(async (h: HostProfile) => {
+    setLinks(l => ({ ...l, [h.id]: 'connecting' }));
+    try {
+      await invoke<HostInfo>('connect_host', { profile: h, secret: null });
+      setLinks(l => ({ ...l, [h.id]: 'connected' }));
+      switchTo(h.id);
+    } catch (e) {
+      setLinks(l => without(l, h.id));
+      setConnecting({ profile: h, error: toError(e) });
+    }
+  }, [switchTo]);
+
+  const selectHost = (id: string) => {
+    const h = hosts.find(x => x.id === id);
+    if (!h || links[id] === 'connected') switchTo(id);
+    else if (links[id] !== 'connecting') connect(h);
   };
 
-  const currentCatMeta = CATEGORIES[selectedCategory] || CATEGORIES.all;
+  const disconnect = (h: HostProfile) => {
+    invoke('disconnect_host', { id: h.id }).catch(() => {});
+    setLinks(l => without(l, h.id));
+    if (target === h.id) switchTo(LOCAL);
+  };
 
-  // ─── Render Single Process Row ────────────────────────
-  const renderRow = (p: PortProcess, idx?: number, isChild = false, catColor?: string) => {
-    const procKey = p.port > 0 ? p.port : -p.pid;
-    const isFav = favoritePorts.includes(procKey);
-    const isSelected = selectedProcess?.id === p.id;
-    const isTracked = trackedPids.includes(p.pid);
-    const color = catColor || CATEGORIES[p.category]?.color || '#6366F1';
-    const roleStyle = getSubprocessBadgeStyle(p.subprocess_role);
+  const removeHost = (h: HostProfile) => setConfirm({
+    title: 'Remove this server?',
+    body: `${h.name || h.host} disappears from your list, with its favorites and tracked processes. Nothing changes on the server.`,
+    machine: h.name || h.host,
+    remote: true,
+    action: 'Remove',
+    run: () => {
+      disconnect(h);
+      setHosts(list => list.filter(x => x.id !== h.id));
+      for (const part of ['favorites', 'hidden', 'tracked']) localStorage.removeItem(`pcosmos_${part}:${h.id}`);
+    },
+  });
 
-    return (
-      <div
-        key={p.id}
-        onClick={() => setSelectedProcess(isSelected ? null : p)}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          setContextMenu({ x: e.clientX, y: e.clientY, proc: p });
-        }}
-        className={`port-row group ${isSelected ? 'selected' : ''} ${isChild ? 'bg-white/[0.02] border-white/[0.04]' : ''}`}
-      >
-        {/* Top Consumers Rank Badge */}
-        {selectedCategory === 'topConsumers' && idx !== undefined && (
-          <div className="w-6 text-center font-bold font-mono text-xs text-red-400 select-none">
-            #{idx + 1}
+  // ─── Actions ───────────────────────────────────────────
+  const copy = (text: string, label: string) => {
+    navigator.clipboard.writeText(text).then(() => flash(`Copied ${label}`), () => flash('Could not copy', true));
+  };
+
+  const openUrl = (url: string) => invoke('open_in_browser', { url }).catch(e => flash(toError(e).message, true));
+
+  const openPort = async (p: PortProcess) => {
+    const scheme = [443, 8443, 9443, 5986].includes(p.port) ? 'https' : 'http';
+    if (!remote) return openUrl(`${scheme}://localhost:${p.port}`);
+    if (!remote.tunnel) {
+      if (p.public) return openUrl(`${scheme}://${remote.host}:${p.port}`);
+      return flash(`Port ${p.port} only accepts connections from ${machine} itself. Connect with SSH to open it through a tunnel.`, true);
+    }
+    flash(`Opening a tunnel to port ${p.port}…`);
+    try {
+      const local = await invoke<number>('open_tunnel', { target, port: p.port });
+      flash(`Port ${p.port} on ${machine} is now at localhost:${local}`);
+      openUrl(`${scheme}://localhost:${local}`);
+    } catch (e) {
+      flash(toError(e).message, true);
+    }
+  };
+
+  const stopAll = async (list: PortProcess[], mode: KillMode, label: string) => {
+    const results = await Promise.allSettled(list.map(p => invoke('kill_process', { target, pid: p.pid, startTime: p.start_time, mode })));
+    const failed = results.filter(r => r.status === 'rejected').map(r => toError(r.reason).message);
+    // Stopping a parent takes its children along, so "already exited" is a success here.
+    const real = failed.filter(m => list.length === 1 || !m.includes('already exited'));
+    if (real.length) flash(list.length === 1 ? real[0] : `${real.length} of ${list.length} processes could not be stopped. ${real[0]}`, true);
+    else flash(mode === 'graceful' ? `Asked ${label} to close` : `Stopped ${label}`);
+    setTimeout(refresh, 500);
+  };
+
+  const systemWarning = (list: PortProcess[]) =>
+    list.some(p => p.category === 'system') ? 'This is part of Windows. Stopping it can crash or restart the machine, or cut off your connection to it.' : undefined;
+
+  const askKill = (p: PortProcess, mode: KillMode) => setConfirm({
+    title: mode === 'graceful' ? `Ask ${p.process_name} to close?` : `Stop ${p.process_name}?`,
+    body: {
+      graceful: `PID ${p.pid} gets a request to close and can save its work first. Programs without a window usually ignore it.`,
+      force: `PID ${p.pid} ends immediately. Unsaved work in it is lost.`,
+      tree: `PID ${p.pid} and every process it started end immediately. Unsaved work in them is lost.`,
+    }[mode],
+    machine,
+    remote: !!remote,
+    warning: systemWarning([p]),
+    action: mode === 'graceful' ? 'Ask to close' : 'Stop',
+    run: () => stopAll([p], mode, p.process_name),
+  });
+
+  const askKillGroup = (list: PortProcess[], name: string) => {
+    const unique = byPid(list);
+    setConfirm({
+      title: `Stop all of ${name}?`,
+      body: `${unique.length === 1 ? 'One process' : `${unique.length} processes`} and everything they started end immediately. Unsaved work in them is lost.`,
+      machine,
+      remote: !!remote,
+      warning: systemWarning(unique),
+      action: 'Stop all',
+      run: () => stopAll(unique, 'tree', name),
+    });
+  };
+
+  const isTracked = useCallback((p: PortProcess) => sessions.some(s => !s.ended && isSame(s, p)), [sessions]);
+  const stopTracking = (s: { pid: number; start_time: number }) =>
+    setSessions(list => list.map(x => (isSame(x, s) && !x.ended ? { ...x, ended: { at: Date.now(), reason: 'stopped' as const } } : x)));
+  const toggleTrack = (p: PortProcess) => {
+    if (isTracked(p)) { stopTracking(p); flash(`Stopped tracking ${p.process_name}`); }
+    else { setSessions(list => [newSession(p), ...list.filter(s => !isSame(s, p))]); flash(`Tracking ${p.process_name}`); }
+  };
+  const trackPid = async (pid: number) => {
+    try {
+      const { processes: found } = await invoke<ScanResult>('scan', { target, windowMinutes, includeAll: filters.showAll, includePids: [pid] });
+      const p = found.find(x => x.pid === pid);
+      if (!p) flash(`No process with PID ${pid} on ${machine}`, true);
+      else if (!isTracked(p)) toggleTrack(p);
+    } catch (e) {
+      flash(toError(e).message, true);
+    }
+  };
+
+  const toggleIn = (list: string[], key: string) => (list.includes(key) ? list.filter(k => k !== key) : [...list, key]);
+  const labelOf = (p: PortProcess) => (p.port > 0 ? `port ${p.port}` : p.process_name);
+  const toggleFavorite = (p: PortProcess) => {
+    flash(favorites.includes(keyOf(p)) ? `Removed ${labelOf(p)} from favorites` : `Added ${labelOf(p)} to favorites`);
+    setFavorites(list => toggleIn(list, keyOf(p)));
+  };
+  const toggleHidden = (p: PortProcess) => {
+    flash(hidden.includes(keyOf(p)) ? `${labelOf(p)} is shown again` : `${labelOf(p)} is hidden`);
+    setHidden(list => toggleIn(list, keyOf(p)));
+  };
+
+  // ─── Filtering ─────────────────────────────────────────
+  const visible = useMemo(
+    () => (filters.showHidden ? processes : processes.filter(p => !hidden.includes(keyOf(p)))),
+    [processes, hidden, filters.showHidden],
+  );
+  const base = useMemo(() => (filters.hideSystem ? visible.filter(p => p.category !== 'system') : visible), [visible, filters.hideSystem]);
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {
+      all: base.length,
+      favorites: visible.filter(p => favorites.includes(keyOf(p))).length,
+      trackers: sessions.filter(s => !s.ended).length,
+    };
+    for (const p of visible) c[p.category] = (c[p.category] ?? 0) + 1;
+    return c;
+  }, [base, visible, favorites, sessions]);
+
+  const shown = useMemo(() => {
+    let list = base;
+    if (category === 'favorites') list = visible.filter(p => favorites.includes(keyOf(p)));
+    else if (category === 'topConsumers') list = frozenTop ? frozenTop.flatMap(id => processes.find(p => p.id === id) ?? []) : top10(base);
+    // Picking System & OS shows it even while system processes are left out elsewhere.
+    else if (category !== 'all') list = visible.filter(p => p.category === category);
+    const q = query.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(p =>
+      [p.port || '', p.pid, p.process_name, p.service_name, p.cmd, p.exe_path, p.subprocess_role, p.app_group].some(v => String(v).toLowerCase().includes(q)));
+  }, [base, visible, processes, category, favorites, frozenTop, query]);
+
+  const selected = processes.find(p => p.id === selectedId) ?? null;
+  const shownMemory = useMemo(() => byPid(shown).reduce((n, p) => n + p.memory, 0), [shown]);
+
+  const alert = useMemo(() => {
+    if (!filters.alerts) return null;
+    return byPid(base)
+      .filter(p => (p.cpu >= filters.alertCpu || p.memory >= filters.alertMemoryGb * 1073741824) && !mutedAlerts.includes(`${target}:${p.pid}:${p.start_time}`))
+      .sort((a, b) => b.cpu - a.cpu || b.memory - a.memory)[0] ?? null;
+  }, [base, filters, mutedAlerts, target]);
+
+  // ─── Keyboard ──────────────────────────────────────────
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (e.key === 'Escape') {
+        if (menu) setMenu(null);
+        else if (document.activeElement === searchRef.current && query) setQuery('');
+        else setSelectedId(null);
+      } else if (ctrl && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      } else if (e.key === 'F5' || (ctrl && e.key.toLowerCase() === 'r')) {
+        e.preventDefault();
+        refresh();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menu, query, refresh]);
+
+  const lost = !!remoteHost && links[target] !== 'connected';
+  const meta = CATEGORIES[category];
+
+  return (
+    <div className="flex h-screen w-screen overflow-hidden bg-[#0f1219]">
+      <Sidebar
+        category={category}
+        counts={counts}
+        hiddenCount={hidden.length}
+        grouped={grouped}
+        filters={filters}
+        onCategory={setCategory}
+        onGrouped={setGrouped}
+        onFilters={patch => setFilters(f => ({ ...DEFAULT_FILTERS, ...f, ...patch }))}
+        switcher={
+          <HostSwitcher
+            hosts={hosts}
+            target={target}
+            links={links}
+            localName={localName}
+            onSelect={selectHost}
+            onAdd={() => setConnecting({ profile: null })}
+            onEdit={h => setConnecting({ profile: h })}
+            onDisconnect={disconnect}
+            onRemove={removeHost}
+          />
+        }
+      />
+
+      <main className="flex-1 flex flex-col min-w-0 h-full">
+        <header className={`px-6 py-3 border-b flex items-center select-none ${remote ? 'border-violet-500/40 bg-violet-500/[0.07]' : 'border-white/[0.06] bg-[#10141e]'}`}>
+          <HostBar host={result?.host ?? null} remote={!!remote} />
+        </header>
+
+        {result?.host.elevated === false && remote && (
+          <p className="px-6 py-1.5 text-[11px] text-zinc-400 border-b border-white/[0.06]">
+            Signed in without administrator rights, so some command lines are missing and other users' processes can't be stopped.
+          </p>
+        )}
+
+        {error && (
+          <div role="alert" className="px-6 py-2.5 bg-red-500/10 border-b border-red-500/30 flex items-center gap-3 text-xs">
+            <PlugZap size={15} className="text-red-300 shrink-0" />
+            <span className="flex-1 text-red-100 select-text">{error.message}{lost && result && ' The list below is the last one received.'}</span>
+            {lost && (
+              <>
+                <button onClick={() => connect(remoteHost)} disabled={links[target] === 'connecting'} className="btn-danger">{links[target] === 'connecting' ? 'Reconnecting…' : 'Reconnect'}</button>
+                <button onClick={() => switchTo(LOCAL)} className="btn-quiet">Back to this PC</button>
+              </>
+            )}
           </div>
         )}
 
-        {/* Port or Application Badge (Click-to-Copy & Selectable) */}
-        <div className="w-[74px] shrink-0">
-          {p.port > 0 ? (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                navigator.clipboard.writeText(p.port.toString());
-                flashStatus(`Copied port ${p.port} to clipboard`);
-              }}
-              className="font-mono text-xs font-bold px-2 py-0.5 rounded border inline-block text-center w-full truncate transition-all hover:scale-105 active:scale-95 cursor-pointer"
-              style={{
-                color: color,
-                background: color + '15',
-                borderColor: color + '30',
-              }}
-              title="Click to copy port number"
-            >
-              {p.port}
-            </button>
-          ) : (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                navigator.clipboard.writeText(p.pid.toString());
-                flashStatus(`Copied PID ${p.pid} to clipboard`);
-              }}
-              className="font-mono text-[11px] font-bold px-2 py-0.5 rounded border inline-block text-center w-full truncate transition-all hover:scale-105 active:scale-95 cursor-pointer"
-              style={{
-                color: color,
-                background: color + '12',
-                borderColor: color + '28',
-              }}
-              title="Desktop Application Process (Click to copy PID)"
-            >
-              APP
-            </button>
-          )}
-        </div>
-
-        {/* Center Meta */}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold text-zinc-100 truncate select-text">{p.process_name}</span>
-            <span
-              className="text-[10px] px-1.5 py-0.2 rounded font-medium truncate select-text"
-              style={{ color: color, background: color + '18' }}
-            >
-              {p.service_name}
-            </span>
-
-            {/* Differentiating Subprocess Role Tag */}
-            {p.subprocess_role && (
-              <span
-                className={`text-[10px] px-1.5 py-0.2 rounded font-medium border truncate max-w-[260px] select-text ${roleStyle.bg} ${roleStyle.text} ${roleStyle.border}`}
-                title={p.subprocess_role}
-              >
-                {p.subprocess_role}
-              </span>
-            )}
-
-            {/* Vibrant Tracking Badge */}
-            {isTracked && (
-              <span className="text-[10px] px-1.5 py-0.2 rounded font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shadow-sm shadow-emerald-950/40 select-none">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                TRACKING
-              </span>
-            )}
-            {isFav && <Star size={12} className="text-amber-400 fill-amber-400 shrink-0" />}
+        {alert && !error && (
+          <div className="px-6 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center gap-3 text-xs">
+            <AlertTriangle size={15} className="text-amber-300 shrink-0" />
+            <span className="flex-1 truncate text-zinc-200"><b className="text-amber-200">{alert.process_name}</b> (PID {alert.pid}) is using {alert.cpu.toFixed(0)}% CPU and {fmtBytes(alert.memory)}</span>
+            <button onClick={() => setSelectedId(alert.id)} className="btn-warning">Show</button>
+            <button onClick={() => setMutedAlerts(m => [...m, `${target}:${alert.pid}:${alert.start_time}`])} className="icon-btn" title="Don't warn about this process again" aria-label="Dismiss warning"><X size={14} /></button>
           </div>
-          <div className="flex items-center gap-3 mt-0.5 text-[11px] text-zinc-400 select-text">
-            <span className="font-mono text-zinc-500">PID {p.pid}</span>
-            <span className="font-mono">{fmtBytes(p.memory)}</span>
-            <span className="font-mono text-amber-400/90">{p.cpu.toFixed(1)}% CPU</span>
-            {selectedCategory === 'topConsumers' && p.composite_score != null && (
-              <span className="text-red-400 font-mono text-[10px]">
-                Score: {p.composite_score.toFixed(0)}
-              </span>
-            )}
-          </div>
-        </div>
+        )}
 
-        {/* Hover Quick Action Buttons */}
-        <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity select-none">
-          {/* Track / Untrack Quick Button */}
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              handleToggleTrack(p.pid);
-            }}
-            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-              isTracked
-                ? 'bg-emerald-500/20 text-emerald-400 hover:bg-red-500/20 hover:text-red-300'
-                : 'hover:bg-white/[0.08] text-zinc-500 hover:text-blue-400'
-            }`}
-            title={isTracked ? 'Stop Tracking Telemetry' : 'Start Tracking Telemetry & Crashes'}
-          >
-            <Activity size={13} className={isTracked ? 'animate-pulse' : ''} />
-          </button>
-          <button
-            onClick={(e) => toggleFavorite(p, e)}
-            className="p-1.5 rounded-md hover:bg-white/[0.08] text-zinc-500 hover:text-amber-400 cursor-pointer"
-            title={isFav ? 'Remove Favorite' : 'Add to Favorites'}
-          >
-            <Star size={13} className={isFav ? 'text-amber-400 fill-amber-400' : ''} />
-          </button>
-          {p.port > 0 && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleOpenBrowser(p.port);
-              }}
-              className="p-1.5 rounded-md hover:bg-white/[0.08] text-zinc-500 hover:text-zinc-200 cursor-pointer"
-              title="Open in Browser"
-            >
-              <Globe size={13} />
-            </button>
-          )}
-          {/* Context Menu Opener */}
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setContextMenu({ x: e.clientX, y: e.clientY, proc: p });
-            }}
-            className="p-1.5 rounded-md hover:bg-white/[0.08] text-zinc-500 hover:text-white cursor-pointer"
-            title="Actions & Context Menu"
-          >
-            <MoreHorizontal size={13} />
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              handleKill(p.pid, 'tree');
-            }}
-            className="p-1.5 rounded-md hover:bg-red-500/20 text-zinc-500 hover:text-red-400 cursor-pointer"
-            title="Kill Process Tree"
-          >
-            <X size={14} />
-          </button>
-        </div>
-      </div>
-    );
-  };
-
-  return (
-    <div className="flex h-screen w-screen overflow-hidden" style={{ background: '#0F1219' }}>
-      {/* ════════════════════════════════════════════════════
-          1. SIDEBAR (Navigation & Categories)
-         ════════════════════════════════════════════════════ */}
-      <div className="w-[240px] min-w-[240px] border-r border-white/[0.08] bg-[#12161F] flex flex-col h-full z-20 select-none">
-        {/* Brand Header */}
-        <div className="px-4 pt-5 pb-3 flex items-center gap-2.5">
-          <AppLogo size={30} />
-          <div>
-            <div className="text-sm font-bold text-white tracking-tight flex items-center gap-1.5">
-              LocalCosmos
-              <span className="text-[10px] px-1.5 py-0.2 rounded font-mono font-normal bg-blue-500/20 text-blue-300">WIN</span>
-            </div>
-            <div className="text-[10px] text-zinc-500 font-medium">Port & Process Inspector</div>
-          </div>
-        </div>
-
-        {/* Scrollable Nav Items */}
-        <div className="flex-1 overflow-y-auto px-2 pb-4 space-y-4">
-          {/* Section: Tools & Views */}
-          <div>
-            <div className="text-[10px] uppercase font-bold tracking-widest text-zinc-500 px-3 pb-1">
-              Tools & Views
-            </div>
-            {(['all', 'favorites', 'trackers', 'topConsumers'] as const).map(key => {
-              const meta = CATEGORIES[key];
-              const Icon = meta.icon;
-              const isActive = selectedCategory === key;
-              return (
-                <div
-                  key={key}
-                  onClick={() => setSelectedCategory(key)}
-                  className={`sidebar-item ${isActive ? 'active' : 'text-zinc-400'}`}
-                >
-                  <Icon size={16} style={{ color: isActive ? '#FFFFFF' : meta.color }} />
-                  <span className="flex-1 truncate">{meta.label}</span>
-                  {categoryCounts[key] !== undefined && (
-                    <span className="badge bg-white/[0.06] text-zinc-400 font-mono">
-                      {categoryCounts[key]}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Section: Service Categories */}
-          <div>
-            <div className="text-[10px] uppercase font-bold tracking-widest text-zinc-500 px-3 pb-1">
-              Service Categories
-            </div>
-            {(['ai', 'ide', 'browser', 'games', 'productivity', 'web', 'backend', 'database', 'container', 'tunnel', 'system', 'other'] as const).map(key => {
-              const meta = CATEGORIES[key];
-              const Icon = meta.icon;
-              const isActive = selectedCategory === key;
-              const count = categoryCounts[key] || 0;
-              return (
-                <div
-                  key={key}
-                  onClick={() => setSelectedCategory(key)}
-                  className={`sidebar-item ${isActive ? 'active' : 'text-zinc-400'}`}
-                >
-                  <Icon size={16} style={{ color: isActive ? '#FFFFFF' : meta.color }} />
-                  <span className="flex-1 truncate">{meta.label}</span>
-                  {count > 0 && (
-                    <span
-                      className="badge font-mono"
-                      style={{ background: meta.color + '18', color: meta.color }}
-                    >
-                      {count}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Section: Filters & Display */}
-          <div>
-            <div className="text-[10px] uppercase font-bold tracking-widest text-zinc-500 px-3 pb-1">
-              Filters & Display
-            </div>
-            <div className="space-y-1">
-              <label className="sidebar-item text-zinc-400 cursor-pointer" title="Wrap all subprocesses of the same application into collapsible groups">
-                <input
-                  type="checkbox"
-                  checked={groupByApp}
-                  onChange={e => setGroupByApp(e.target.checked)}
-                  className="rounded border-zinc-700 bg-zinc-800 text-blue-500 focus:ring-0 w-3.5 h-3.5"
-                />
-                <span className="text-xs font-medium">Wrap Subprocesses by App</span>
-              </label>
-
-              <label className="sidebar-item text-zinc-400 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={hideSystem}
-                  onChange={e => setHideSystem(e.target.checked)}
-                  className="rounded border-zinc-700 bg-zinc-800 text-blue-500 focus:ring-0 w-3.5 h-3.5"
-                />
-                <span className="text-xs">Hide System Daemons</span>
-              </label>
-
-              <label className="sidebar-item text-zinc-400 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showHiddenPorts}
-                  onChange={e => setShowHiddenPorts(e.target.checked)}
-                  className="rounded border-zinc-700 bg-zinc-800 text-blue-500 focus:ring-0 w-3.5 h-3.5"
-                />
-                <span className="text-xs">Show Hidden Ports ({hiddenPorts.length})</span>
-              </label>
-
-              <label className="sidebar-item text-zinc-400 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={enableAlerts}
-                  onChange={e => setEnableAlerts(e.target.checked)}
-                  className="rounded border-zinc-700 bg-zinc-800 text-blue-500 focus:ring-0 w-3.5 h-3.5"
-                />
-                <span className="text-xs">High Usage Alerts</span>
-              </label>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ════════════════════════════════════════════════════
-          2. MAIN CONTENT AREA
-         ════════════════════════════════════════════════════ */}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
-        {selectedCategory === 'trackers' ? (
+        {category === 'trackers' ? (
           <TrackersView
             processes={processes}
-            trackedPids={trackedPids}
-            onToggleTrack={handleToggleTrack}
-            onSelectProcess={p => setSelectedProcess(p)}
+            sessions={sessions}
+            remote={!!remote}
+            onTrackPid={trackPid}
+            onStop={stopTracking}
+            onRemove={s => setSessions(list => list.filter(x => !isSame(x, s)))}
+            onClearEnded={() => setSessions(list => list.filter(s => !s.ended))}
+            onSelectProcess={p => setSelectedId(p.id)}
           />
         ) : (
           <>
-            {/* Header Line 1: Brand & Category Title & Summary Pill */}
-            <div className="px-6 pt-4 pb-2 border-b border-white/[0.06] bg-[#10141e]/70 backdrop-blur flex items-center justify-between select-none">
-              <div className="flex items-center gap-3">
-                <AppLogo size={24} />
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-white">LocalCosmos</span>
-                  <span className="text-zinc-600 text-xs">•</span>
-                  <span className="text-xs font-semibold" style={{ color: currentCatMeta.color }}>
-                    {currentCatMeta.label}
-                  </span>
-                  <span className="text-zinc-600 text-xs">•</span>
-                  <span className="text-xs text-zinc-500">Port & Process Inspector</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                {groupByApp && selectedCategory !== 'topConsumers' && (
-                  <button
-                    onClick={() => {
-                      const allKeys: Record<string, boolean> = {};
-                      const hasAnyExpanded = Object.values(expandedAppGroups).some(Boolean);
-                      if (!hasAnyExpanded) {
-                        for (const [catKey, items] of Object.entries(groupedProcesses)) {
-                          for (const p of items) {
-                            const gKey = p.app_group || p.process_name;
-                            allKeys[`${catKey}:${gKey}`] = true;
-                          }
-                        }
-                      }
-                      setExpandedAppGroups(allKeys);
-                    }}
-                    className="text-[11px] px-2.5 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] hover:bg-white/[0.08] text-zinc-400 hover:text-white transition-colors cursor-pointer select-none"
-                    title={Object.values(expandedAppGroups).some(Boolean) ? 'Wrap all subprocesses' : 'Unwrap/expand all subprocesses'}
-                  >
-                    {Object.values(expandedAppGroups).some(Boolean) ? 'Wrap All' : 'Expand All'}
-                  </button>
-                )}
-                <span className="badge bg-white/[0.05] text-zinc-400 border border-white/[0.06] font-mono select-text">
-                  {filteredProcesses.length} active • {totalMemoryUsage}
-                </span>
-              </div>
-            </div>
-
-            {/* Header Line 2: Search Bar + Refresh Interval + Refresh Button */}
-            <div className="px-6 py-2.5 border-b border-white/[0.04] bg-[#0d1017] flex items-center gap-3 select-none">
-              {/* Search Bar */}
+            <div className="px-6 py-2.5 border-b border-white/[0.04] flex items-center gap-3 select-none">
               <div className="flex-1 relative">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
                 <input
+                  ref={searchRef}
                   type="text"
-                  placeholder="Search port, service name, PID, role, or command execution..."
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] rounded-lg pl-9 pr-8 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-blue-500/50 transition-all font-sans"
+                  aria-label="Search processes"
+                  placeholder={`Search ${category === 'all' ? 'by port, name, PID or command' : meta.label} (Ctrl+F)`}
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  className="input !pl-9 !pr-8"
                 />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 text-xs cursor-pointer"
-                  >
-                    ✕
-                  </button>
+                {query && <button onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200"><X size={14} /></button>}
+              </div>
+              {category !== 'topConsumers' && (
+                <label className="flex items-center gap-1.5 text-xs text-zinc-400">Sort
+                  <select className="select" value={sort} onChange={e => setSort(e.target.value as SortKey)}>
+                    <option value="port">Port</option>
+                    <option value="cpu">CPU</option>
+                    <option value="memory">Memory</option>
+                    <option value="name">Name</option>
+                  </select>
+                </label>
+              )}
+              <label className="flex items-center gap-1.5 text-xs text-zinc-400">Refresh
+                <select className="select" value={cadence} onChange={e => setCadence(Number(e.target.value))}>
+                  {[2, 3, 5, 10].map(n => <option key={n} value={n}>every {n}s</option>)}
+                  <option value={0}>manually</option>
+                </select>
+              </label>
+              <button onClick={refresh} disabled={!live} className="icon-btn" title="Refresh now (F5)" aria-label="Refresh now"><RotateCw size={15} className={loading ? 'animate-spin text-teal-300' : ''} /></button>
+            </div>
+
+            {category === 'topConsumers' && (
+              <div className="px-6 py-2 border-b border-white/[0.04] flex items-center gap-4 text-xs text-zinc-400 select-none">
+                <span className="flex-1" title="Average memory in MB, plus 25 for each 1% of one core used on average, plus a share of the peaks">Ranked by average and peak CPU and memory.</span>
+                <label className="flex items-center gap-1.5">Over the last
+                  <select className="select" value={windowMinutes} onChange={e => setWindowMinutes(Number(e.target.value))}>
+                    <option value={5}>5 minutes</option>
+                    <option value={15}>15 minutes</option>
+                    <option value={30}>30 minutes</option>
+                    <option value={60}>hour</option>
+                    <option value={120}>2 hours</option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer text-zinc-300">
+                  <input type="checkbox" className="checkbox" checked={!!frozenTop} onChange={e => setFrozenTop(e.target.checked ? top10(base).map(p => p.id) : null)} />
+                  Hold this ranking
+                </label>
+              </div>
+            )}
+
+            {shown.length > 0 ? (
+              <ProcessList
+                key={target}
+                processes={shown}
+                ranked={category === 'topConsumers'}
+                grouped={grouped}
+                sort={sort}
+                selectedId={selectedId}
+                favorites={favorites}
+                isTracked={isTracked}
+                onSelect={p => setSelectedId(id => (id === p.id ? null : p.id))}
+                onMenu={(proc, x, y) => setMenu({ proc, x, y })}
+                onToggleFavorite={toggleFavorite}
+                onToggleTrack={toggleTrack}
+                onOpenPort={openPort}
+                onKill={p => askKill(p, 'tree')}
+                onKillGroup={askKillGroup}
+                onCopy={copy}
+              />
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
+                {!result ? (
+                  <><AppLogo size={56} /><p className="text-sm text-zinc-300 mt-4">{error ? 'Nothing to show yet' : `Reading the processes on ${machine}…`}</p></>
+                ) : category === 'favorites' && !query ? (
+                  <><Star size={36} className="text-amber-400/50" /><p className="text-sm text-zinc-300 mt-3">No favorites on this machine</p><p className="text-xs text-zinc-500 mt-1">Use the star on any row to keep it here.</p></>
+                ) : (
+                  <><AppLogo size={56} /><p className="text-sm text-zinc-300 mt-4">{query ? `Nothing matches “${query}”` : 'Nothing in this category'}</p>
+                    {query && <button onClick={() => setQuery('')} className="btn-primary mt-3">Clear search</button>}</>
                 )}
               </div>
-
-              {/* Refresh Interval Selector */}
-              <div className="flex items-center gap-1 text-xs text-zinc-400 bg-white/[0.04] border border-white/[0.08] rounded-lg px-2.5 py-1">
-                <span>Cadence:</span>
-                <select
-                  value={autoRefreshInterval}
-                  onChange={e => setAutoRefreshInterval(parseFloat(e.target.value))}
-                  className="bg-transparent text-white font-medium focus:outline-none cursor-pointer text-xs"
-                >
-                  <option value={2.0} className="bg-zinc-800">2s</option>
-                  <option value={3.0} className="bg-zinc-800">3s (Default)</option>
-                  <option value={5.0} className="bg-zinc-800">5s</option>
-                  <option value={10.0} className="bg-zinc-800">10s</option>
-                  <option value={0.0} className="bg-zinc-800">Manual</option>
-                </select>
-              </div>
-
-              {/* Manual Refresh Button */}
-              <button
-                onClick={() => fetchData(true)}
-                className="p-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] hover:bg-white/[0.08] text-blue-400 hover:text-blue-300 transition-colors cursor-pointer"
-                title="Refresh now"
-              >
-                <RotateCw size={14} className={isLoading ? 'animate-spin' : ''} />
-              </button>
-            </div>
-
-            {/* Top 10 Consumers Sub-bar */}
-            {selectedCategory === 'topConsumers' && (
-              <div className="px-6 py-2 bg-red-500/[0.07] border-b border-red-500/20 flex items-center justify-between text-xs select-none">
-                <div className="flex items-center gap-2">
-                  <Flame size={14} className="text-red-400" />
-                  <span className="font-semibold text-red-300">Top 10 Resource Ranking</span>
-                  <span className="text-zinc-500 text-[10px]">
-                    (Composite Score = RAM + CPU%×25 + Peak)
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center gap-1.5 text-zinc-300 text-xs">
-                    <span>Window:</span>
-                    <select
-                      value={historyWindowMinutes}
-                      onChange={e => setHistoryWindowMinutes(parseInt(e.target.value, 10))}
-                      className="bg-zinc-800 border border-white/[0.1] rounded px-2 py-0.5 text-xs text-white"
-                    >
-                      <option value={5}>Last 5m</option>
-                      <option value={15}>Last 15m</option>
-                      <option value={30}>Last 30m</option>
-                      <option value={60}>Last 1h (Default)</option>
-                      <option value={120}>Last 2h</option>
-                    </select>
-                  </div>
-                  <label className="flex items-center gap-1.5 text-zinc-300 text-xs cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={liveTopConsumers}
-                      onChange={e => setLiveTopConsumers(e.target.checked)}
-                      className="rounded border-zinc-700 bg-zinc-800 text-red-500 w-3 h-3"
-                    />
-                    <span>Live Updates</span>
-                  </label>
-                  {!liveTopConsumers && (
-                    <button
-                      onClick={handleRecalculateSnapshot}
-                      className="px-2 py-0.5 text-xs font-medium rounded bg-red-500/20 text-red-300 hover:bg-red-500/30 cursor-pointer"
-                    >
-                      Recalculate
-                    </button>
-                  )}
-                </div>
-              </div>
             )}
 
-            {/* Critical Resource Alert Banner */}
-            {activeAlert && (
-              <div className="px-6 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between text-xs animate-in fade-in select-none">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle size={15} className="text-amber-400 shrink-0" />
-                  <span className="font-semibold text-amber-300">Resource Warning:</span>
-                  <span className="text-zinc-300 select-text">{activeAlert.msg}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => {
-                      const target = processes.find(p => p.pid === activeAlert.pid);
-                      if (target) setSelectedProcess(target);
-                    }}
-                    className="px-2 py-0.5 text-[11px] font-semibold bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 rounded cursor-pointer"
-                  >
-                    Focus Process
-                  </button>
-                  <button onClick={() => setActiveAlert(null)} className="text-zinc-400 hover:text-white p-1 cursor-pointer">
-                    <X size={13} />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Grouped Process List */}
-            <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4 select-text">
-              {Object.keys(groupedProcesses).length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-64 text-zinc-600 select-none">
-                  {selectedCategory === 'favorites' ? (
-                    <>
-                      <Star size={44} className="text-amber-400/40 mb-3" />
-                      <div className="text-sm font-semibold text-zinc-300">No Starred Favorites Yet</div>
-                      <p className="text-xs text-zinc-500 mt-1">
-                        Click the star icon (⭐) on any port row or in the context menu to pin it here.
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <AppLogo size={44} />
-                      <div className="text-sm font-semibold text-zinc-400 mt-3">No active listening ports found</div>
-                      <p className="text-xs text-zinc-500 mt-1">Try clearing your search or adjusting category filters.</p>
-                    </>
-                  )}
-                </div>
-              ) : (
-                Object.entries(groupedProcesses).map(([catKey, items]) => {
-                  const catMeta = CATEGORIES[catKey] || CATEGORIES.other;
-                  const Icon = catMeta.icon;
-
-                  // Partition items by app group if groupByApp is enabled and not in topConsumers
-                  const appGroups: Record<string, PortProcess[]> = {};
-                  if (groupByApp && selectedCategory !== 'topConsumers') {
-                    for (const p of items) {
-                      const groupKey = p.app_group || p.process_name;
-                      if (!appGroups[groupKey]) appGroups[groupKey] = [];
-                      appGroups[groupKey].push(p);
-                    }
-                  }
-
-                  return (
-                    <div key={catKey} className="space-y-1">
-                      {/* Category Header */}
-                      <div className="flex items-center gap-2 px-3 py-1 text-xs text-zinc-400 select-none">
-                        <Icon size={14} style={{ color: catMeta.color }} />
-                        <span className="uppercase font-bold tracking-wider text-[11px] text-zinc-300">
-                          {catMeta.label}
-                        </span>
-                        <span className="text-zinc-600 font-mono font-medium">({items.length})</span>
-                      </div>
-
-                      {/* Process Rows & Subprocess Accordion Groups */}
-                      <div className="space-y-1.5">
-                        {!groupByApp || selectedCategory === 'topConsumers' ? (
-                          items.map((p, idx) => renderRow(p, idx, false, catMeta.color))
-                        ) : (
-                          Object.entries(appGroups).map(([groupName, groupProcs]) => {
-                            // If only 1 subprocess in this group, render as clean direct row
-                            if (groupProcs.length === 1) {
-                              return renderRow(groupProcs[0], undefined, false, catMeta.color);
-                            }
-
-                            // Multiple subprocesses in this group: render wrapped accordion card
-                            const groupKey = `${catKey}:${groupName}`;
-                            const isExpanded = !!expandedAppGroups[groupKey];
-                            const totalMem = groupProcs.reduce((acc, p) => acc + p.memory, 0);
-                            const totalCpu = groupProcs.reduce((acc, p) => acc + p.cpu, 0);
-                            const distinctPorts = Array.from(new Set(groupProcs.map(p => p.port)));
-                            const listeningPorts = distinctPorts.filter(pt => pt > 0);
-                            const groupPids = Array.from(new Set(groupProcs.map(p => p.pid)));
-                            const hasTracked = groupProcs.some(p => trackedPids.includes(p.pid));
-                            const hasFav = groupProcs.some(p => favoritePorts.includes(p.port > 0 ? p.port : -p.pid));
-
-                            return (
-                              <div
-                                key={groupKey}
-                                className="rounded-xl border border-white/[0.08] bg-[#141824]/60 overflow-hidden transition-all"
-                              >
-                                {/* Accordion Header */}
-                                <div
-                                  onClick={() => toggleAppGroup(groupKey)}
-                                  className="px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-white/[0.03] transition-colors select-none group"
-                                >
-                                  {/* Left: Chevron + App Identity + Subprocess Count */}
-                                  <div className="flex items-center gap-2.5 min-w-0">
-                                    <div className="text-zinc-400 group-hover:text-white transition-transform duration-150">
-                                      {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                                    </div>
-                                    <Layers size={15} style={{ color: catMeta.color }} className="shrink-0" />
-                                    <span className="text-xs font-bold text-white truncate select-text">{groupName}</span>
-                                    
-                                    <span className="text-[10px] px-2 py-0.5 rounded font-mono font-medium bg-white/[0.06] text-zinc-300 border border-white/[0.08] shrink-0 select-text">
-                                      {groupProcs.length} Subprocesses
-                                    </span>
-
-                                    {/* Copyable Ports Summary / Desktop App Tag */}
-                                    {listeningPorts.length > 0 ? (
-                                      <button
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          navigator.clipboard.writeText(listeningPorts.join(', '));
-                                          flashStatus(`Copied ports: ${listeningPorts.join(', ')}`);
-                                        }}
-                                        className="text-[10px] font-mono px-2 py-0.5 rounded border border-white/[0.08] bg-white/[0.02] text-zinc-300 hover:text-white hover:border-white/[0.15] transition-all cursor-pointer truncate max-w-[180px]"
-                                        title="Click to copy all listening ports for this app"
-                                      >
-                                        Ports: {listeningPorts.map(pt => ':' + pt).join(' ')}
-                                      </button>
-                                    ) : (
-                                      <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-white/[0.06] bg-white/[0.02] text-zinc-400 truncate max-w-[180px] select-text">
-                                        Desktop App / IPC
-                                      </span>
-                                    )}
-
-                                    {groupPids.length > 1 && (
-                                      <span className="text-[10px] font-mono text-zinc-500 shrink-0">
-                                        {groupPids.length} PIDs
-                                      </span>
-                                    )}
-
-                                    {hasTracked && (
-                                      <span className="text-[10px] px-1.5 py-0.2 rounded font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1 select-none">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                                        TRACKING
-                                      </span>
-                                    )}
-
-                                    {hasFav && <Star size={12} className="text-amber-400 fill-amber-400 shrink-0" />}
-                                  </div>
-
-                                  {/* Right: Aggregated Metrics & Group Actions */}
-                                  <div className="flex items-center gap-3 shrink-0">
-                                    <div className="flex items-center gap-2.5 text-xs select-text">
-                                      <span className="font-mono text-zinc-300 font-medium">{fmtBytes(totalMem)}</span>
-                                      <span className="font-mono text-amber-400 font-medium">{totalCpu.toFixed(1)}% CPU</span>
-                                    </div>
-
-                                    {/* Kill All Subprocesses Button */}
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleKillAppGroup(groupPids, groupName);
-                                      }}
-                                      className="p-1.5 rounded-md hover:bg-red-500/20 text-zinc-500 hover:text-red-400 transition-colors cursor-pointer"
-                                      title={`Kill all ${groupProcs.length} subprocesses of ${groupName}`}
-                                    >
-                                      <X size={14} />
-                                    </button>
-                                  </div>
-                                </div>
-
-                                {/* Accordion Subprocess List */}
-                                {isExpanded && (
-                                  <div className="px-3 pb-2.5 pt-1 border-t border-white/[0.04] bg-[#0f121a]/60 space-y-1">
-                                    <div className="text-[10px] uppercase font-bold tracking-widest text-zinc-500 px-2 py-0.5">
-                                      Active Subprocesses & Differentiated Roles
-                                    </div>
-                                    <div className="ml-2 pl-2 border-l border-white/[0.08] space-y-1">
-                                      {groupProcs.map((p) => renderRow(p, undefined, true, catMeta.color))}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Bottom Status Bar */}
-            <div className="px-6 py-2 border-t border-white/[0.06] bg-[#0d1017] text-xs text-zinc-500 flex items-center justify-between select-none">
-              <div className="flex items-center gap-2">
-                <AppLogo size={14} />
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span>{filteredProcesses.length} active processes & ports</span>
-              </div>
-              {statusMessage ? (
-                <span className="text-amber-400 font-medium animate-pulse select-text">{statusMessage}</span>
-              ) : (
-                <span className="select-text">Total Tracked Memory: {totalMemoryUsage}</span>
-              )}
-            </div>
+            <footer className="px-6 py-1.5 border-t border-white/[0.06] text-[11px] text-zinc-400 flex justify-between select-none">
+              <span>{byPid(shown).length} processes, {shown.filter(p => p.port > 0).length} listening ports</span>
+              <span>{fmtBytes(shownMemory)} in use by these</span>
+            </footer>
           </>
         )}
-      </div>
+      </main>
 
-      {/* ════════════════════════════════════════════════════
-          3. COLLAPSIBLE INSPECTOR PANE
-         ════════════════════════════════════════════════════ */}
-      {selectedProcess && (
+      {selected && (
         <ProcessDetail
-          proc={selectedProcess}
-          onClose={() => setSelectedProcess(null)}
-          onKill={handleKill}
-          onHideToggle={toggleHide}
-          isPortHidden={hiddenPorts.includes(selectedProcess.port > 0 ? selectedProcess.port : -selectedProcess.pid)}
-          categoryColor={CATEGORIES[selectedProcess.category]?.color || '#3B82F6'}
-          isTracked={trackedPids.includes(selectedProcess.pid)}
-          onToggleTrack={handleToggleTrack}
+          proc={selected}
+          target={target}
+          remote={remote}
+          onClose={() => setSelectedId(null)}
+          onKill={askKill}
+          onOpenPort={openPort}
+          onHideToggle={toggleHidden}
+          isPortHidden={hidden.includes(keyOf(selected))}
+          categoryColor={(CATEGORIES[selected.category] ?? CATEGORIES.other).color}
+          isTracked={isTracked(selected)}
+          onToggleTrack={toggleTrack}
         />
       )}
 
-      {/* ════════════════════════════════════════════════════
-          4. RIGHT-CLICK & ACTION CONTEXT MENU
-         ════════════════════════════════════════════════════ */}
-      {contextMenu && (
+      {menu && (
         <ContextMenu
-          state={contextMenu}
-          onClose={() => setContextMenu(null)}
-          isTracked={trackedPids.includes(contextMenu.proc.pid)}
-          onToggleTrack={handleToggleTrack}
-          isFav={favoritePorts.includes(contextMenu.proc.port > 0 ? contextMenu.proc.port : -contextMenu.proc.pid)}
+          state={menu}
+          remote={remote}
+          onClose={() => setMenu(null)}
+          isTracked={isTracked(menu.proc)}
+          onToggleTrack={toggleTrack}
+          isFav={favorites.includes(keyOf(menu.proc))}
           onToggleFav={toggleFavorite}
-          onHideToggle={toggleHide}
-          onKill={handleKill}
-          onOpenBrowser={handleOpenBrowser}
-          onRevealExplorer={handleRevealExplorer}
-          onSearchOnline={handleSearchOnline}
-          onFlashStatus={flashStatus}
+          onHideToggle={toggleHidden}
+          onKill={askKill}
+          onOpenBrowser={openPort}
+          onRevealExplorer={path => invoke('open_in_explorer', { path }).catch(e => flash(toError(e).message, true))}
+          onSearchOnline={p => openUrl(`https://www.google.com/search?q=${encodeURIComponent(`${p.process_name} ${p.service_name}`)}`)}
+          onFlashStatus={flash}
         />
+      )}
+
+      {confirm && <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />}
+      {connecting && (
+        <ConnectDialog
+          profile={connecting.profile}
+          error={connecting.error}
+          onClose={() => setConnecting(null)}
+          onConnected={h => {
+            setHosts(list => (list.some(x => x.id === h.id) ? list.map(x => (x.id === h.id ? h : x)) : [...list, h]));
+            setLinks(l => ({ ...l, [h.id]: 'connected' }));
+            setConnecting(null);
+            switchTo(h.id);
+          }}
+        />
+      )}
+
+      {toast && (
+        <div role="status" className={`fixed bottom-10 left-1/2 -translate-x-1/2 z-50 max-w-[70vw] px-4 py-2 rounded-lg border shadow-2xl text-xs select-text ${toast.bad ? 'bg-[#2a1a1f] border-red-500/40 text-red-100' : 'bg-[#14231f] border-teal-500/40 text-teal-50'}`}>
+          {toast.text}
+        </div>
       )}
     </div>
   );

@@ -65,22 +65,23 @@ public struct AppLogoView: View {
                 return CGPoint(x: sx * 0.01 * w, y: sy * 0.01 * h)
             }
 
-            var lPath = Path()
-            lPath.move(to: pt(49.0, 35.6))
-            lPath.addLine(to: pt(49.0, 55.2))
-            lPath.addCurve(to: pt(53.3, 59.1), control1: pt(49.0, 57.8), control2: pt(50.5, 59.1))
-            lPath.addCurve(to: pt(56.5, 58.2), control1: pt(54.5, 59.1), control2: pt(55.6, 58.8))
-            lPath.addLine(to: pt(57.5, 61.2))
-            lPath.addCurve(to: pt(52.2, 62.5), control1: pt(56.0, 62.0), control2: pt(54.2, 62.5))
-            lPath.addCurve(to: pt(45.0, 55.3), control1: pt(47.4, 62.5), control2: pt(45.0, 59.9))
-            lPath.addLine(to: pt(45.0, 40.4))
-            lPath.addLine(to: pt(41.8, 40.4))
-            lPath.addCurve(to: pt(45.0, 37.4), control1: pt(42.0, 38.8), control2: pt(43.0, 37.7))
-            lPath.closeSubpath()
+            var stem = Path()
+            stem.move(to: pt(46.6, 36.2))
+            stem.addLine(to: pt(46.6, 64.0))
+            stem.addLine(to: pt(42.6, 64.0))
+            stem.addLine(to: pt(42.6, 41.0))
+            stem.addLine(to: pt(39.4, 41.0))
+            stem.addCurve(to: pt(42.6, 38.0), control1: pt(39.6, 39.4), control2: pt(40.6, 38.3))
+            stem.closeSubpath()
 
-            ctx.fill(lPath, with: .color(Color(red: 0.941, green: 0.976, blue: 1.0)))
+            let glyphColor = Color(red: 0.941, green: 0.976, blue: 1.0)
+            ctx.fill(stem, with: .color(glyphColor))
 
-            let nodeCenter = pt(57.6, 43.8)
+            let nodeCenter = pt(52.4, 46.6)
+            let bowlR = 7.8 * glyphScale * 0.01 * w
+            let bowlRect = CGRect(x: nodeCenter.x - bowlR, y: nodeCenter.y - bowlR, width: bowlR * 2, height: bowlR * 2)
+            ctx.stroke(Path(ellipseIn: bowlRect), with: .color(glyphColor), lineWidth: 4.0 * glyphScale * 0.01 * w)
+
             let haloR = max(1.1, size * (withCard ? 0.044 : 0.053))
             let haloRect = CGRect(x: nodeCenter.x - haloR, y: nodeCenter.y - haloR, width: haloR * 2, height: haloR * 2)
             ctx.fill(Path(ellipseIn: haloRect), with: .color(CosmosTheme.skyAccent.opacity(0.22)))

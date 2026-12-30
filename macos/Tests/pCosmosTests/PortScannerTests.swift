@@ -1,5 +1,5 @@
 import Testing
-@testable import LocalCosmos
+@testable import pCosmos
 
 @Suite("Port Scanner & Matcher Tests")
 struct PortScannerTests {

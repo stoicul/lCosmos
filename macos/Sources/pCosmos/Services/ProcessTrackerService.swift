@@ -9,7 +9,7 @@ public final class ProcessTrackerService: ObservableObject {
     @Published public var sessions: [TrackedProcessSession] = []
     @Published public var autoTrackEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(autoTrackEnabled, forKey: "LocalCosmos_AutoTrackEnabled")
+            UserDefaults.standard.set(autoTrackEnabled, forKey: "pCosmos_AutoTrackEnabled")
         }
     }
 
@@ -20,13 +20,13 @@ public final class ProcessTrackerService: ObservableObject {
 
     private let storageURL: URL = {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let dir = appSupport.appendingPathComponent("LocalCosmos", isDirectory: true)
+        let dir = appSupport.appendingPathComponent("pCosmos", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("tracked_sessions.json")
     }()
 
     public init() {
-        self.autoTrackEnabled = UserDefaults.standard.object(forKey: "LocalCosmos_AutoTrackEnabled") as? Bool ?? true
+        self.autoTrackEnabled = UserDefaults.standard.object(forKey: "pCosmos_AutoTrackEnabled") as? Bool ?? true
         loadPersistedSessions()
         startBackgroundTimers()
     }
@@ -247,7 +247,7 @@ public final class ProcessTrackerService: ObservableObject {
         return ["Process exited cleanly."]
     }
 
-    // MARK: - Auto-Detection of LOCAL_COSMOS_TRACK
+    // MARK: - Auto-Detection of PCOSMOS_TRACK (LOCAL_COSMOS_TRACK still works)
 
     private func scanForAutoTrackProcesses() {
         guard autoTrackEnabled else { return }
@@ -257,10 +257,10 @@ public final class ProcessTrackerService: ObservableObject {
 
         for line in lines {
             let str = String(line).trimmingCharacters(in: .whitespaces)
-            guard str.contains("LOCAL_COSMOS_TRACK") || str.contains("--track-cosmos") || str.contains("COSMOS_TRACK=1") else { continue }
+            guard str.contains("PCOSMOS_TRACK") || str.contains("LOCAL_COSMOS_TRACK") || str.contains("--track-cosmos") || str.contains("COSMOS_TRACK=1") else { continue }
             
             // Avoid tracking our own app or grep/ps commands
-            guard !str.contains("LocalCosmos.app"), !str.contains("ps -eo"), !str.contains("grep") else { continue }
+            guard !str.contains("pCosmos.app"), !str.contains("ps -eo"), !str.contains("grep") else { continue }
 
             let tokens = str.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
             guard tokens.count >= 2, let pid = Int32(tokens[0]) else { continue }

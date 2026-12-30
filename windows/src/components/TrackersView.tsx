@@ -1,129 +1,114 @@
-import { useState } from 'react';
-import { Activity, Plus, Terminal } from 'lucide-react';
-import type { PortProcess } from './ProcessDetail';
+import { useState, type FormEvent } from 'react';
+import { Activity, Plus, Terminal, X } from 'lucide-react';
+import { Dialog } from './Dialog';
+import { fmtBytes, fmtDuration } from '../lib/format';
+import { isSame, type PortProcess, type TrackedSession } from '../lib/types';
 
 interface Props {
   processes: PortProcess[];
-  trackedPids: number[];
-  onToggleTrack: (pid: number) => void;
+  sessions: TrackedSession[];
+  remote: boolean;
+  onTrackPid: (pid: number) => void;
+  onStop: (s: TrackedSession) => void;
+  onRemove: (s: TrackedSession) => void;
+  onClearEnded: () => void;
   onSelectProcess: (p: PortProcess) => void;
 }
 
-export function TrackersView({ processes, trackedPids, onToggleTrack, onSelectProcess }: Props) {
-  const [customPid, setCustomPid] = useState('');
-  const [showModal, setShowModal] = useState(false);
+export function TrackersView({ processes, sessions, remote, onTrackPid, onStop, onRemove, onClearEnded, onSelectProcess }: Props) {
+  const [showDialog, setShowDialog] = useState(false);
+  const [pid, setPid] = useState('');
+  const active = sessions.filter(s => !s.ended);
+  const ended = sessions.filter(s => s.ended);
 
-  const handleTrack = () => {
-    const pidNum = parseInt(customPid, 10);
-    if (!isNaN(pidNum) && pidNum > 0 && !trackedPids.includes(pidNum)) {
-      onToggleTrack(pidNum);
-      setCustomPid('');
-      setShowModal(false);
-    }
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    onTrackPid(Number(pid));
+    setPid('');
+    setShowDialog(false);
   };
 
-  const trackedList = processes.filter(p => trackedPids.includes(p.pid) || p.cpu > 5.0 || p.memory > 500 * 1024 * 1024);
-
-  return (
-    <div className="flex-1 flex flex-col h-full bg-[#0f1219] overflow-y-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.06]">
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400">
-            <Activity size={20} />
-          </div>
-          <div>
-            <h1 className="text-base font-bold text-white tracking-tight">Process Trackers & Performance Profiler</h1>
-            <p className="text-xs text-zinc-400 mt-0.5">High-resolution 1-second interval vector telemetry and crash diagnostics</p>
-          </div>
-        </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="btn-primary flex items-center gap-1.5 px-3 py-1.5 font-semibold text-xs"
-        >
-          <Plus size={14} /> Track Process PID
+  const card = (s: TrackedSession) => {
+    const live = s.ended ? undefined : processes.find(p => isSame(p, s));
+    return (
+      <div key={`${s.pid}:${s.start_time}`} className={`relative rounded-xl border border-white/[0.08] bg-white/[0.02] ${live ? 'hover:bg-white/[0.05]' : ''} ${s.ended ? 'opacity-75' : ''}`}>
+        <button disabled={!live} onClick={() => live && onSelectProcess(live)} className="w-full p-4 text-left">
+          <span className="flex items-center gap-2 pr-6">
+            <span className="text-sm font-semibold text-white truncate">{s.name}</span>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold shrink-0 ${!s.ended ? 'bg-emerald-500/15 text-emerald-300' : s.ended.reason === 'exited' ? 'bg-red-500/15 text-red-300' : 'bg-zinc-700/50 text-zinc-300'}`}>
+              {!s.ended ? 'LIVE' : s.ended.reason === 'exited' ? 'EXITED' : 'STOPPED'}
+            </span>
+          </span>
+          <span className="block text-[11px] text-zinc-400 mt-1">
+            PID {s.pid}{live && live.port > 0 ? ` · port ${live.port}` : ''} · {s.ended
+              ? `tracked for ${fmtDuration((s.ended.at - s.since) / 1000)}, ended ${new Date(s.ended.at).toLocaleTimeString()}`
+              : `tracked for ${fmtDuration((Date.now() - s.since) / 1000)}`}
+          </span>
+          <span className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-white/[0.06] text-xs">
+            <span><span className="font-mono text-amber-300">{s.cpu.toFixed(1)}%</span> <span className="text-zinc-500">CPU, peak {s.peakCpu.toFixed(1)}%</span></span>
+            <span><span className="font-mono text-blue-300">{fmtBytes(s.memory)}</span> <span className="text-zinc-500">peak {fmtBytes(s.peakMemory)}</span></span>
+          </span>
+        </button>
+        <button onClick={() => (s.ended ? onRemove(s) : onStop(s))} className="icon-btn absolute top-3 right-3" title={s.ended ? 'Remove from list' : 'Stop tracking'} aria-label={s.ended ? `Remove ${s.name}` : `Stop tracking ${s.name}`}>
+          <X size={14} />
         </button>
       </div>
+    );
+  };
 
-      {/* Auto-Track Instructions Banner */}
-      <div className="m-6 p-4 rounded-xl border border-blue-500/20 bg-blue-500/[0.04] flex items-start gap-3">
-        <Terminal size={18} className="text-blue-400 mt-0.5 shrink-0" />
-        <div className="text-xs space-y-1">
-          <div className="font-semibold text-blue-300">Automatic Command Line Profiling</div>
-          <p className="text-zinc-400">
-            Launch any development script or daemon with <code className="text-blue-200 bg-blue-500/20 px-1.5 py-0.5 rounded font-mono">LOCAL_COSMOS_TRACK=1 &lt;cmd&gt;</code> or <code className="text-blue-200 bg-blue-500/20 px-1.5 py-0.5 rounded font-mono">--track-cosmos</code> to profile it automatically.
+  return (
+    <div className="flex-1 overflow-y-auto p-6 space-y-6">
+      <div className="flex items-start justify-between gap-4">
+        <p className="text-xs text-zinc-400 max-w-xl">
+          Tracked processes stay in view even when they are idle, and pCosmos tells you when one exits.
+        </p>
+        <button onClick={() => setShowDialog(true)} className="btn-primary flex items-center gap-1.5 shrink-0"><Plus size={14} /> Track a PID</button>
+      </div>
+
+      {!remote && (
+        <div className="p-4 rounded-xl border border-teal-500/20 bg-teal-500/[0.05] flex items-start gap-3 text-xs">
+          <Terminal size={16} className="text-teal-300 mt-0.5 shrink-0" />
+          <p className="text-zinc-400 leading-relaxed">
+            To track something automatically, start it with the environment variable{' '}
+            <code className="text-teal-200 bg-teal-500/15 px-1.5 py-0.5 rounded font-mono select-all">PCOSMOS_TRACK=1</code> or add{' '}
+            <code className="text-teal-200 bg-teal-500/15 px-1.5 py-0.5 rounded font-mono select-all">--track-cosmos</code> to its command line.
           </p>
         </div>
-      </div>
+      )}
 
-      {/* Active Tracked Sessions */}
-      <div className="px-6 flex-1">
-        <div className="text-xs uppercase font-bold tracking-wider text-zinc-400 mb-3 flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          Active Profiling Sessions ({trackedList.length})
+      {sessions.length === 0 && (
+        <div className="flex flex-col items-center py-16 text-center">
+          <Activity size={32} className="mb-3 text-zinc-600" />
+          <div className="text-sm font-medium text-zinc-300">Nothing is being tracked</div>
+          <p className="text-xs text-zinc-500 mt-1">Right-click any process and choose Track, or enter a PID.</p>
         </div>
-
-        {trackedList.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-zinc-600 border border-white/[0.04] rounded-xl">
-            <Activity size={36} className="mb-2 opacity-40" />
-            <div className="text-sm font-medium text-zinc-400">No active process sessions currently tracked</div>
-            <p className="text-xs text-zinc-500 mt-1">Click "+ Track Process PID" or select any listening port to profile it.</p>
+      )}
+      {active.length > 0 && (
+        <section>
+          <h2 className="section-title mb-2">Live ({active.length})</h2>
+          <div className="grid grid-cols-2 gap-3">{active.map(card)}</div>
+        </section>
+      )}
+      {ended.length > 0 && (
+        <section>
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="section-title">Ended ({ended.length})</h2>
+            <button onClick={onClearEnded} className="text-xs text-zinc-400 hover:text-white">Clear</button>
           </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-3 pb-6">
-            {trackedList.map(p => (
-              <div
-                key={p.id}
-                onClick={() => onSelectProcess(p)}
-                className="p-4 rounded-xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.05] cursor-pointer transition-all flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-sm font-bold text-blue-400">:{p.port}</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-emerald-500/10 text-emerald-400">
-                      LIVE STREAM
-                    </span>
-                  </div>
-                  <h3 className="text-sm font-semibold text-white mt-1.5 truncate">{p.process_name}</h3>
-                  <p className="text-xs text-zinc-400 truncate">{p.service_name}</p>
-                </div>
-                <div className="flex items-center justify-between mt-4 pt-3 border-t border-white/[0.04] text-xs font-mono">
-                  <span className="text-zinc-400">PID {p.pid}</span>
-                  <div className="flex gap-3">
-                    <span className="text-amber-400">{p.cpu.toFixed(1)}% CPU</span>
-                    <span className="text-blue-400">{(p.memory / 1048576).toFixed(1)} MB</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+          <div className="grid grid-cols-2 gap-3">{ended.map(card)}</div>
+        </section>
+      )}
 
-      {/* Track Modal */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 animate-in fade-in duration-150">
-          <div className="bg-[#181c27] border border-white/[0.1] rounded-xl p-5 w-80 shadow-2xl">
-            <h3 className="text-sm font-bold text-white mb-2">Track Process by PID</h3>
-            <p className="text-xs text-zinc-400 mb-4">Enter the system Process ID (PID) you want to continuously profile:</p>
-            <input
-              type="number"
-              placeholder="e.g. 14200"
-              value={customPid}
-              onChange={e => setCustomPid(e.target.value)}
-              className="w-full bg-white/[0.05] border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-blue-500 mb-4"
-              autoFocus
-            />
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setShowModal(false)} className="px-3 py-1.5 text-xs rounded-lg text-zinc-400 hover:text-white">
-                Cancel
-              </button>
-              <button onClick={handleTrack} className="btn-primary px-3 py-1.5 text-xs font-semibold">
-                Start Tracking
-              </button>
+      {showDialog && (
+        <Dialog title="Track a process by PID" onClose={() => setShowDialog(false)} width="w-80">
+          <form onSubmit={submit}>
+            <input className="input font-mono" type="number" min={1} required autoFocus placeholder="e.g. 14200" aria-label="PID" value={pid} onChange={e => setPid(e.target.value)} />
+            <div className="flex justify-end gap-2 mt-4">
+              <button type="button" onClick={() => setShowDialog(false)} className="btn-quiet">Cancel</button>
+              <button type="submit" className="btn-solid">Track</button>
             </div>
-          </div>
-        </div>
+          </form>
+        </Dialog>
       )}
     </div>
   );

@@ -1,42 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
   <defs>
-    <radialGradient id="localcosmos-favicon-core" cx="50%" cy="45%" r="55%">
+    <radialGradient id="pcosmos-core" cx="50%" cy="45%" r="55%">
       <stop offset="0%" stop-color="#134E4A" />
       <stop offset="100%" stop-color="#141A29" />
     </radialGradient>
   </defs>
-  <rect
-    x="6"
-    y="6"
-    width="88"
-    height="88"
-    rx="22"
-    fill="#121726"
-    stroke="#0D9488"
-    stroke-opacity="0.82"
-    stroke-width="2"
-  />
-  <ellipse
-    cx="0"
-    cy="0"
-    rx="38"
-    ry="14"
-    transform="translate(50 50) rotate(32)"
-    stroke="#34D399"
-    stroke-width="4.5"
-  />
-  <circle
-    cx="50"
-    cy="50"
-    r="22"
-    fill="url(#localcosmos-favicon-core)"
-    stroke="#0D9488"
-    stroke-width="5"
-  />
-  <path
-    d="M 49.0 35.6 L 49.0 55.2 C 49.0 57.8, 50.5 59.1, 53.3 59.1 C 54.5 59.1, 55.6 58.8, 56.5 58.2 L 57.5 61.2 C 56.0 62.0, 54.2 62.5, 52.2 62.5 C 47.4 62.5, 45.0 59.9, 45.0 55.3 L 45.0 40.4 L 41.8 40.4 C 42.0 38.8, 43.0 37.7, 45.0 37.4 Z"
-    fill="#F0F9FF"
-  />
-  <circle cx="57.6" cy="43.8" r="4.4" fill="#34D399" fill-opacity="0.22" />
-  <circle cx="57.6" cy="43.8" r="2.5" fill="#34D399" />
+  <rect x="6" y="6" width="88" height="88" rx="22" fill="#121726" stroke="#0D9488" stroke-opacity="0.82" stroke-width="2" />
+  <ellipse cx="0" cy="0" rx="38" ry="14" transform="translate(50 50) rotate(32)" stroke="#34D399" stroke-width="4.5" />
+  <circle cx="50" cy="50" r="22" fill="url(#pcosmos-core)" stroke="#0D9488" stroke-width="5" />
+  <path d="M 46.6 36.2 L 46.6 64 L 42.6 64 L 42.6 41 L 39.4 41 C 39.6 39.4, 40.6 38.3, 42.6 38 Z" fill="#F0F9FF" />
+  <circle cx="52.4" cy="46.6" r="7.8" stroke="#F0F9FF" stroke-width="4" />
+  <circle cx="52.4" cy="46.6" r="4.4" fill="#34D399" fill-opacity="0.22" />
+  <circle cx="52.4" cy="46.6" r="2.5" fill="#34D399" />
 </svg>

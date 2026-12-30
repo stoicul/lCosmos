@@ -88,7 +88,7 @@ public struct DashboardView: View {
                             appState.sendSystemNotification(
                                 title: "🚨 Critical Resource Alert: \(title)",
                                 subtitle: "PID \(targetPid) exceeded 80% CPU threshold",
-                                body: "\(title) • 92.4% CPU, 1.6 GB Memory\nClick to inspect in LocalCosmos.",
+                                body: "\(title) • 92.4% CPU, 1.6 GB Memory\nClick to inspect in pCosmos.",
                                 pid: targetPid,
                                 port: port
                             )
@@ -103,7 +103,7 @@ public struct DashboardView: View {
                 }
             }
             .listStyle(.sidebar)
-            .navigationTitle("LocalCosmos")
+            .navigationTitle("pCosmos")
             .frame(minWidth: 215, idealWidth: 235)
         } detail: {
             if appState.selectedCategory == .trackers {
@@ -122,7 +122,7 @@ public struct DashboardView: View {
 
                                 VStack(alignment: .leading, spacing: 1) {
                                     HStack(spacing: 6) {
-                                        Text("LocalCosmos")
+                                        Text("pCosmos")
                                             .font(.system(size: 15, weight: .bold, design: .rounded))
                                             .foregroundColor(.primary)
 

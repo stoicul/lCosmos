@@ -3,21 +3,22 @@ import AppKit
 
 if CommandLine.arguments.contains("--scan") || CommandLine.arguments.contains("--cli") {
     let ports = PortScannerService.shared.scanListeningPortsSync()
-    print("\n🪐 LocalCosmos - Active Listening Ports (\(ports.count) detected):")
+    print("\n🪐 pCosmos - Active Listening Ports (\(ports.count) detected):")
     print("------------------------------------------------------------------------------------------------------------------------")
-    print(String(format: "%-7s %-7s %-25s %-20s %-12s %s", "PORT", "PID", "SERVICE", "PROCESS", "MEMORY", "COMMAND"))
+    // %s expects a C string, so Swift strings are padded by hand.
+    func pad(_ text: String, _ width: Int) -> String {
+        text.count >= width ? text : text + String(repeating: " ", count: width - text.count)
+    }
+    func row(_ cols: [String]) -> String {
+        zip(cols, [7, 7, 25, 20, 12, 0]).map { pad($0, $1) }.joined(separator: " ")
+    }
+    print(row(["PORT", "PID", "SERVICE", "PROCESS", "MEMORY", "COMMAND"]))
     print("------------------------------------------------------------------------------------------------------------------------")
     for p in ports {
         let cmdTruncated = p.commandLine.count > 50 ? String(p.commandLine.prefix(47)) + "..." : p.commandLine
         let sName = String(p.serviceName.prefix(24))
         let pName = String(p.processName.prefix(19))
-        print(String(format: "%-7d %-7d %-25s %-20s %-12s %s",
-                     p.port,
-                     p.pid,
-                     sName,
-                     pName,
-                     p.formattedMemory,
-                     cmdTruncated))
+        print(row(["\(p.port)", "\(p.pid)", sName, pName, p.formattedMemory, cmdTruncated]))
     }
     print("------------------------------------------------------------------------------------------------------------------------\n")
     fflush(stdout)
@@ -25,6 +26,7 @@ if CommandLine.arguments.contains("--scan") || CommandLine.arguments.contains("-
 }
 
 MainActor.assumeIsolated {
+    LegacyMigration.runIfNeeded()
     let app = NSApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate

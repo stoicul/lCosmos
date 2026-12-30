@@ -12,7 +12,7 @@ export const AppLogo: React.FC<AppLogoProps> = ({
   className,
 }) => {
   const uid = useId().replace(/:/g, "");
-  const gradId = `localcosmos-core-${uid}`;
+  const gradId = `pcosmos-core-${uid}`;
 
   const ringRx = withCard ? 38 : 44;
   const ringRy = withCard ? 14 : 17;
@@ -74,11 +74,12 @@ export const AppLogo: React.FC<AppLogoProps> = ({
 
       <g transform={`translate(50 50) scale(${innerScale}) translate(-50 -50)`}>
         <path
-          d="M 49.0 35.6 L 49.0 55.2 C 49.0 57.8, 50.5 59.1, 53.3 59.1 C 54.5 59.1, 55.6 58.8, 56.5 58.2 L 57.5 61.2 C 56.0 62.0, 54.2 62.5, 52.2 62.5 C 47.4 62.5, 45.0 59.9, 45.0 55.3 L 45.0 40.4 L 41.8 40.4 C 42.0 38.8, 43.0 37.7, 45.0 37.4 Z"
+          d="M 46.6 36.2 L 46.6 64 L 42.6 64 L 42.6 41 L 39.4 41 C 39.6 39.4, 40.6 38.3, 42.6 38 Z"
           fill="#F0F9FF"
         />
-        <circle cx={57.6} cy={43.8} r={4.4} fill="#34D399" fillOpacity={0.22} />
-        <circle cx={57.6} cy={43.8} r={2.5} fill="#34D399" />
+        <circle cx={52.4} cy={46.6} r={7.8} stroke="#F0F9FF" strokeWidth={4} />
+        <circle cx={52.4} cy={46.6} r={4.4} fill="#34D399" fillOpacity={0.22} />
+        <circle cx={52.4} cy={46.6} r={2.5} fill="#34D399" />
       </g>
     </svg>
   );

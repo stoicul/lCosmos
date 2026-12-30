@@ -43,7 +43,7 @@ public struct SettingsView: View {
                 }
             }
 
-            Section("About LocalCosmos") {
+            Section("About pCosmos") {
                 HStack {
                     Text("Version")
                     Spacer()

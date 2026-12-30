@@ -2,27 +2,27 @@
 import PackageDescription
 
 let package = Package(
-    name: "LocalCosmos",
+    name: "pCosmos",
     platforms: [
         .macOS(.v13)
     ],
     products: [
         .executable(
-            name: "LocalCosmos",
-            targets: ["LocalCosmos"]
+            name: "pCosmos",
+            targets: ["pCosmos"]
         )
     ],
     dependencies: [],
     targets: [
         .executableTarget(
-            name: "LocalCosmos",
+            name: "pCosmos",
             dependencies: [],
-            path: "Sources/LocalCosmos"
+            path: "Sources/pCosmos"
         ),
         .testTarget(
-            name: "LocalCosmosTests",
-            dependencies: ["LocalCosmos"],
-            path: "Tests/LocalCosmosTests"
+            name: "pCosmosTests",
+            dependencies: ["pCosmos"],
+            path: "Tests/pCosmosTests"
         )
     ]
 )

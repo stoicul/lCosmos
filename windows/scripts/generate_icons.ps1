@@ -29,7 +29,7 @@ for ($y = 0; $y -lt $srcBmp.Height; $y++) {
 }
 $srcRect = New-Object System.Drawing.Rectangle($minX, $minY, ($maxX - $minX + 1), ($maxY - $minY + 1))
 
-function Render-LocalCosmosIcon {
+function Render-CosmosIcon {
     param([int]$Size)
 
     $bmp = New-Object System.Drawing.Bitmap($Size, $Size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
@@ -50,7 +50,7 @@ function Render-LocalCosmosIcon {
 
 function Save-PngIcon {
     param([int]$Size, [string]$Path)
-    $bmp = Render-LocalCosmosIcon -Size $Size
+    $bmp = Render-CosmosIcon -Size $Size
     $bmp.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
     $bmp.Dispose()
 }
@@ -59,7 +59,7 @@ function Save-MultiSizeIco {
     param([int[]]$Sizes, [string]$Path)
     $frames = @()
     foreach ($sz in $Sizes) {
-        $bmp = Render-LocalCosmosIcon -Size $sz
+        $bmp = Render-CosmosIcon -Size $sz
         $ms = New-Object System.IO.MemoryStream
         $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
         $bmp.Dispose()

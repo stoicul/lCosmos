@@ -4,47 +4,74 @@
 
 @layer base {
   * { box-sizing: border-box; }
+  html { color-scheme: dark; }
   body {
     margin: 0;
     background: #0f1219;
     color: #e4e4e7;
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
   }
-  ::-webkit-scrollbar { width: 6px; }
+  :focus-visible { outline: 2px solid #2dd4bf; outline-offset: 1px; }
+  ::-webkit-scrollbar { width: 8px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 4px; }
   ::-webkit-scrollbar-thumb:hover { background: #52525b; }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  }
 }
 
 @layer components {
+  /* A few faint stars behind the sidebar, the look the Cosmos apps share. */
+  .starfield {
+    background-color: #12161f;
+    background-image:
+      radial-gradient(1px 1px at 22px 34px, rgb(255 255 255 / 0.35), transparent),
+      radial-gradient(1px 1px at 148px 18px, rgb(52 211 153 / 0.5), transparent),
+      radial-gradient(1px 1px at 208px 66px, rgb(255 255 255 / 0.25), transparent),
+      radial-gradient(1.5px 1.5px at 96px 78px, rgb(255 255 255 / 0.18), transparent),
+      radial-gradient(420px 220px at 0 0, rgb(13 148 136 / 0.16), transparent);
+    background-repeat: no-repeat;
+  }
+  .section-title { @apply text-[11px] font-semibold text-zinc-400; }
   .sidebar-item {
-    @apply flex items-center gap-2.5 px-3 py-1.5 rounded-lg cursor-pointer text-sm transition-all duration-150;
+    @apply w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg cursor-pointer text-[13px] text-left transition-colors duration-150;
   }
   .sidebar-item:hover { @apply bg-white/5; }
-  .sidebar-item.active { @apply bg-white/10 text-white font-medium; }
+  .sidebar-item.active { @apply bg-teal-500/15 text-white font-medium; }
   .port-row {
-    @apply flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-all duration-150;
+    @apply flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors duration-150;
   }
-  .port-row:hover { @apply bg-white/[0.04]; }
-  .port-row.selected { @apply bg-white/[0.06] ring-1 ring-white/10; }
-  .badge {
-    @apply inline-flex items-center justify-center text-xs font-medium px-2 py-0.5 rounded-full;
+  .port-row:hover, .port-row:focus-within { @apply bg-white/[0.04]; }
+  .port-row.selected { @apply bg-teal-500/10 ring-1 ring-teal-500/40; }
+  .badge { @apply inline-flex items-center justify-center text-[11px] font-medium px-2 py-0.5 rounded-full; }
+  .tag { @apply text-[10px] px-1.5 py-0.5 rounded font-medium; }
+  .detail-card { @apply bg-white/[0.04] rounded-lg p-3 border border-transparent; }
+  .input {
+    @apply w-full bg-white/[0.05] border border-white/[0.12] rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-teal-500/70;
   }
-  .detail-card {
-    @apply bg-white/[0.04] rounded-lg p-3;
+  .select { @apply bg-[#1b2130] border border-white/[0.1] rounded-md px-1.5 py-1 text-xs text-zinc-200 cursor-pointer; }
+  .checkbox { accent-color: #14b8a6; @apply w-3.5 h-3.5; }
+  .icon-btn {
+    @apply p-1.5 rounded-md text-zinc-500 transition-colors cursor-pointer;
   }
-  .btn-danger {
-    @apply px-3 py-1.5 text-xs font-medium rounded-lg transition-all duration-150 bg-red-500/10 text-red-400;
+  .icon-btn:hover { @apply bg-white/[0.08] text-zinc-100; }
+  .menu-item { @apply w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors; }
+  .menu-item:hover { @apply bg-white/[0.06]; }
+  .btn-danger, .btn-warning, .btn-primary, .btn-quiet, .btn-solid {
+    @apply px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-150;
   }
-  .btn-danger:hover { @apply bg-red-500/20 text-red-300; }
-  .btn-warning {
-    @apply px-3 py-1.5 text-xs font-medium rounded-lg transition-all duration-150 bg-amber-500/10 text-amber-400;
-  }
-  .btn-warning:hover { @apply bg-amber-500/20 text-amber-300; }
-  .btn-primary {
-    @apply px-3 py-1.5 text-xs font-medium rounded-lg transition-all duration-150 bg-blue-500/10 text-blue-400;
-  }
-  .btn-primary:hover { @apply bg-blue-500/20 text-blue-300; }
+  .btn-danger { @apply bg-red-500/15 text-red-300; }
+  .btn-danger:hover { @apply bg-red-500/25 text-red-200; }
+  .btn-warning { @apply bg-amber-500/10 text-amber-300; }
+  .btn-warning:hover { @apply bg-amber-500/20 text-amber-200; }
+  .btn-primary { @apply bg-teal-500/15 text-teal-300; }
+  .btn-primary:hover { @apply bg-teal-500/25 text-teal-200; }
+  .btn-quiet { @apply text-zinc-300; }
+  .btn-quiet:hover { @apply bg-white/[0.06] text-white; }
+  .btn-solid { @apply bg-teal-600 text-white; }
+  .btn-solid:hover { @apply bg-teal-500; }
+  .btn-solid:disabled { @apply bg-teal-900 text-zinc-400 cursor-not-allowed; }
 }

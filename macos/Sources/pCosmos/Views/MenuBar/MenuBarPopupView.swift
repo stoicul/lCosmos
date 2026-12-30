@@ -10,7 +10,7 @@ public struct MenuBarPopupView: View {
             HStack(spacing: 8) {
                 AppLogoView(size: 24)
 
-                Text("LocalCosmos")
+                Text("pCosmos")
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundColor(.primary)
 

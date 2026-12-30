@@ -2,51 +2,30 @@ import { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { X, Globe, Copy, Folder, Shield, Zap, Search, EyeOff, Check, Activity, Link as LinkIcon } from 'lucide-react';
 import { PerformanceChart, type ChartPoint } from './PerformanceChart';
-
-export interface PortProcess {
-  id: string;
-  port: number;
-  pid: number;
-  process_name: string;
-  service_name: string;
-  category: string;
-  description: string;
-  cpu: number;
-  memory: number;
-  cwd: string;
-  cmd: string;
-  exe_path: string;
-  avg_cpu?: number | null;
-  avg_memory?: number | null;
-  peak_cpu?: number | null;
-  peak_memory?: number | null;
-  composite_score?: number | null;
-  sample_count?: number | null;
-  subprocess_role?: string;
-  app_group?: string;
-}
+import { fmtBytes, fmtDuration } from '../lib/format';
+import { DEFAULT_ROLE } from '../lib/categories';
+import type { KillMode, PortProcess } from '../lib/types';
 
 interface Props {
   proc: PortProcess;
+  target: string;
+  /** Set when the process runs on another machine. */
+  remote?: { host: string; tunnel: boolean };
+  onOpenPort: (proc: PortProcess) => void;
   onClose: () => void;
-  onKill: (pid: number, mode: 'graceful' | 'force' | 'tree') => void;
-  onHideToggle?: (proc: PortProcess) => void;
-  isPortHidden?: boolean;
+  onKill: (proc: PortProcess, mode: KillMode) => void;
+  onHideToggle: (proc: PortProcess) => void;
+  isPortHidden: boolean;
   categoryColor: string;
-  isTracked?: boolean;
-  onToggleTrack?: (pid: number) => void;
-}
-
-function fmtBytes(bytes?: number | null): string {
-  if (!bytes) return '0 B';
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
-  if (bytes < 1073741824) return (bytes / 1048576).toFixed(1) + ' MB';
-  return (bytes / 1073741824).toFixed(2) + ' GB';
+  isTracked: boolean;
+  onToggleTrack: (proc: PortProcess) => void;
 }
 
 export function ProcessDetail({
   proc,
+  target,
+  remote,
+  onOpenPort,
   onClose,
   onKill,
   onHideToggle,
@@ -58,24 +37,16 @@ export function ProcessDetail({
   const [copied, setCopied] = useState<string | null>(null);
   const [chartData, setChartData] = useState<ChartPoint[]>([]);
 
+  // A new `proc` object arrives with every scan, which is exactly when there is a new sample.
   useEffect(() => {
-    let isMounted = true;
-    const pollChart = async () => {
-      try {
-        const points = await invoke<ChartPoint[]>('get_chart_data', { pid: proc.pid, windowSecs: 300 });
-        if (isMounted) setChartData(points);
-      } catch {
-        // ignore
-      }
-    };
+    let current = true;
+    invoke<ChartPoint[]>('get_chart_data', { target, pid: proc.pid, windowSecs: 600 })
+      .then(points => { if (current) setChartData(points); })
+      .catch(() => { /* the scan itself reports connection problems */ });
+    return () => { current = false; };
+  }, [target, proc]);
 
-    pollChart();
-    const timer = setInterval(pollChart, 1000);
-    return () => {
-      isMounted = false;
-      clearInterval(timer);
-    };
-  }, [proc.pid]);
+  const url = `http://${remote?.host ?? 'localhost'}:${proc.port}`;
 
   const copyText = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -83,21 +54,17 @@ export function ProcessDetail({
     setTimeout(() => setCopied(null), 2000);
   };
 
-  const handleOpenBrowser = () => {
-    invoke('open_in_browser', { url: `http://localhost:${proc.port}` });
-  };
-
   const handleRevealExplorer = () => {
     if (proc.cwd) invoke('open_in_explorer', { path: proc.cwd });
   };
 
   const handleSearchOnline = () => {
-    const term = encodeURIComponent(`${proc.process_name} ${proc.service_name} port ${proc.port}`);
+    const term = encodeURIComponent(`${proc.process_name} ${proc.service_name}${proc.port ? ` port ${proc.port}` : ''}`);
     invoke('open_in_browser', { url: `https://www.google.com/search?q=${term}` });
   };
 
   return (
-    <div className="w-[370px] min-w-[370px] border-l border-white/[0.08] bg-[#12161f] flex flex-col h-full overflow-y-auto z-10 shadow-2xl animate-in slide-in-from-right duration-200">
+    <div className="w-[370px] min-w-[370px] border-l border-white/[0.08] bg-[#12161f] flex flex-col h-full overflow-y-auto z-10 shadow-2xl">
       {/* Header */}
       <div className="flex items-center justify-between px-5 pt-5 pb-3">
         <div className="flex items-center gap-3">
@@ -131,15 +98,15 @@ export function ProcessDetail({
             </button>
           )}
           <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            {proc.port > 0 ? 'TCP (IPv4)' : 'Application Process'}
+            {proc.port > 0 ? 'TCP port' : 'Process'}
           </span>
         </div>
         <div className="flex items-center gap-1.5">
           {proc.port > 0 && (
             <button
-              onClick={handleOpenBrowser}
+              onClick={() => onOpenPort(proc)}
               className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-zinc-400 hover:text-white transition-colors cursor-pointer"
-              title="Open in Browser"
+              title={remote?.tunnel ? 'Open through tunnel' : 'Open in browser'}
             >
               <Globe size={15} />
             </button>
@@ -166,10 +133,10 @@ export function ProcessDetail({
         </div>
         {/* Subprocess Role & Application Group Tags */}
         <div className="flex items-center gap-1.5 flex-wrap mt-2 select-text">
-          {proc.subprocess_role && (
+          {proc.subprocess_role !== DEFAULT_ROLE && (
             <button
               onClick={() => copyText(proc.subprocess_role || '', 'role')}
-              className="text-[11px] px-2 py-0.5 rounded-md font-medium bg-blue-500/15 text-blue-300 border border-blue-500/30 flex items-center gap-1 hover:border-blue-400/50 cursor-pointer transition-colors"
+              className="text-[11px] px-2 py-0.5 rounded-md font-medium bg-teal-500/15 text-teal-300 border border-teal-500/30 flex items-center gap-1 hover:border-teal-400/50 cursor-pointer transition-colors"
               title="Click to copy role"
             >
               <span>{proc.subprocess_role}</span>
@@ -185,31 +152,29 @@ export function ProcessDetail({
       </div>
 
       {/* Prominent Track Performance Button */}
-      {onToggleTrack && (
-        <div className="px-5 pb-2">
+      <div className="px-5 pb-2">
           <button
-            onClick={() => onToggleTrack(proc.pid)}
+            onClick={() => onToggleTrack(proc)}
             className={`w-full py-2 px-3 text-xs font-semibold rounded-xl border transition-all flex items-center justify-center gap-2 cursor-pointer ${
               isTracked
                 ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-red-500/15 hover:border-red-500/40 hover:text-red-300 group shadow-lg shadow-emerald-950/40'
-                : 'bg-blue-600/20 border-blue-500/35 text-blue-300 hover:bg-blue-600/30 hover:text-white shadow-lg shadow-blue-950/30'
+                : 'bg-teal-600/20 border-teal-500/35 text-teal-300 hover:bg-teal-600/30 hover:text-white shadow-lg shadow-teal-950/30'
             }`}
           >
             {isTracked ? (
               <>
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse group-hover:bg-red-400" />
-                <span className="group-hover:hidden">Actively Tracking • Telemetry Live</span>
-                <span className="hidden group-hover:inline">Stop Tracking Performance</span>
+                <span className="group-hover:hidden">Tracking</span>
+                <span className="hidden group-hover:inline">Stop tracking</span>
               </>
             ) : (
               <>
-                <Activity size={14} className="text-blue-400" />
-                <span>Track Performance & Crash Logs</span>
+                <Activity size={14} className="text-teal-400" />
+                <span>Track this process</span>
               </>
             )}
           </button>
-        </div>
-      )}
+      </div>
 
       {/* Key Metric Grid with 1-Click Copy */}
       <div className="grid grid-cols-2 gap-2 px-5 py-2">
@@ -231,19 +196,19 @@ export function ProcessDetail({
           title="Click to copy Port"
         >
           <div className="flex items-center justify-between text-[10px] uppercase font-semibold tracking-wider text-zinc-500 mb-0.5">
-            <span>Local Port</span>
+            <span>Port</span>
             {copied === 'port' ? <Check size={11} className="text-emerald-400" /> : <Copy size={10} className="opacity-0 group-hover:opacity-70 text-zinc-400" />}
           </div>
-          <div className="text-sm font-mono font-medium text-zinc-200 select-all">{proc.port}</div>
+          <div className="text-sm font-mono font-medium text-zinc-200 select-all">{proc.port || 'None'}</div>
         </div>
 
         <div
           onClick={() => copyText(fmtBytes(proc.memory), 'mem')}
           className="detail-card cursor-pointer hover:border-white/[0.15] group transition-all"
-          title="Click to copy RSS Memory"
+          title="Click to copy Memory"
         >
           <div className="flex items-center justify-between text-[10px] uppercase font-semibold tracking-wider text-zinc-500 mb-0.5">
-            <span>RSS Memory</span>
+            <span>Memory</span>
             {copied === 'mem' ? <Check size={11} className="text-emerald-400" /> : <Copy size={10} className="opacity-0 group-hover:opacity-70 text-zinc-400" />}
           </div>
           <div className="text-sm font-mono font-medium text-zinc-200 select-all">{fmtBytes(proc.memory)}</div>
@@ -255,7 +220,7 @@ export function ProcessDetail({
           title="Click to copy CPU %"
         >
           <div className="flex items-center justify-between text-[10px] uppercase font-semibold tracking-wider text-zinc-500 mb-0.5">
-            <span>Live CPU</span>
+            <span>CPU</span>
             {copied === 'cpu' ? <Check size={11} className="text-emerald-400" /> : <Copy size={10} className="opacity-0 group-hover:opacity-70 text-zinc-400" />}
           </div>
           <div className="text-sm font-mono font-medium text-zinc-200 select-all">{proc.cpu.toFixed(1)}%</div>
@@ -267,24 +232,26 @@ export function ProcessDetail({
         {proc.port > 0 ? (
           <>
             <div className="flex items-center justify-between text-[10px] uppercase font-semibold tracking-wider text-zinc-400 mb-1">
-              <span>Local Endpoint</span>
+              <span>{remote ? 'Remote Endpoint' : 'Local Endpoint'}</span>
               <button
-                onClick={() => copyText(`http://localhost:${proc.port}`, 'endpoint')}
-                className="text-blue-400 hover:text-blue-300 flex items-center gap-1 text-[10px] normal-case cursor-pointer"
+                onClick={() => copyText(url, 'endpoint')}
+                className="text-teal-400 hover:text-teal-300 flex items-center gap-1 text-[10px] normal-case cursor-pointer"
               >
                 {copied === 'endpoint' ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />} Copy URL
               </button>
             </div>
             <div
-              onClick={() => copyText(`http://localhost:${proc.port}`, 'endpoint')}
+              onClick={() => copyText(url, 'endpoint')}
               className="bg-white/[0.03] border border-white/[0.06] hover:border-white/[0.12] rounded-lg p-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors group"
               title="Click to copy URL"
             >
               <div className="flex items-center gap-2 truncate">
-                <LinkIcon size={12} className="text-blue-400 shrink-0" />
-                <code className="text-[11px] text-blue-300 font-mono select-all truncate">http://localhost:{proc.port}</code>
+                <LinkIcon size={12} className="text-teal-400 shrink-0" />
+                <code className="text-[11px] text-teal-300 font-mono select-all truncate">{url}</code>
               </div>
-              <span className="text-[10px] text-zinc-500 font-mono shrink-0">127.0.0.1</span>
+              <span className={`text-[10px] shrink-0 ${proc.public ? 'text-amber-300' : 'text-zinc-400'}`} title={proc.public ? 'Listens on a network address. A firewall may still block it.' : 'Only programs on the same machine can connect.'}>
+                {proc.public ? 'Open to network' : 'Same machine only'}
+              </span>
             </div>
           </>
         ) : (
@@ -293,7 +260,7 @@ export function ProcessDetail({
               <span>Process Identifier</span>
               <button
                 onClick={() => copyText(proc.pid.toString(), 'pid_box')}
-                className="text-blue-400 hover:text-blue-300 flex items-center gap-1 text-[10px] normal-case cursor-pointer"
+                className="text-teal-400 hover:text-teal-300 flex items-center gap-1 text-[10px] normal-case cursor-pointer"
               >
                 {copied === 'pid_box' ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />} Copy PID
               </button>
@@ -304,10 +271,12 @@ export function ProcessDetail({
               title="Click to copy PID"
             >
               <div className="flex items-center gap-2 truncate">
-                <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
-                <code className="text-[11px] text-blue-300 font-mono select-all truncate">PID {proc.pid} • Client / Desktop Process</code>
+                <span className="w-2 h-2 rounded-full bg-teal-400 shrink-0" />
+                <code className="text-[11px] text-teal-300 font-mono select-all truncate">PID {proc.pid}{proc.ppid > 0 && ` • started by ${proc.ppid}`}</code>
               </div>
-              <span className="text-[10px] text-zinc-500 font-mono shrink-0">Active</span>
+              {proc.start_time > 0 && (
+                <span className="text-[10px] text-zinc-400 shrink-0">up {fmtDuration(Date.now() / 1000 - proc.start_time)}</span>
+              )}
             </div>
           </>
         )}
@@ -316,13 +285,9 @@ export function ProcessDetail({
       {/* Real-time Vector Chart */}
       <div className="px-5 py-2">
         <div className="text-[10px] uppercase font-semibold tracking-wider text-zinc-400 mb-2 flex items-center justify-between">
-          <span>Live Resource Profiler</span>
-          <span className="text-[9px] text-emerald-400 flex items-center gap-1 font-normal">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-            1s STREAM
-          </span>
+          <span>Resource Usage</span>
         </div>
-        <PerformanceChart points={chartData} height={120} />
+        <PerformanceChart points={chartData} />
       </div>
 
       {/* Rolling Consumption Profile (if samples exist) */}
@@ -330,7 +295,7 @@ export function ProcessDetail({
         <div className="px-5 py-2">
           <div className="p-3 rounded-lg border border-amber-500/20 bg-amber-500/[0.04]">
             <div className="text-[10px] uppercase font-semibold tracking-wider text-amber-400 mb-2 flex items-center gap-1.5">
-              <span>🔥 Rolling Consumption Profile</span>
+              <span>Average and Peak</span>
               {proc.sample_count != null && (
                 <span className="text-zinc-500 font-normal">({proc.sample_count} samples)</span>
               )}
@@ -342,7 +307,7 @@ export function ProcessDetail({
               </div>
               <div onClick={() => copyText(`${proc.avg_cpu?.toFixed(1)}%`, 'avg_cpu')} className="cursor-pointer">
                 <span className="text-zinc-500 text-[10px] block">Avg CPU</span>
-                <span className="font-mono text-zinc-200 select-all">{proc.avg_cpu ? proc.avg_cpu.toFixed(1) : 0}%</span>
+                <span className="font-mono text-zinc-200 select-all">{(proc.avg_cpu ?? 0).toFixed(1)}%</span>
               </div>
               <div onClick={() => copyText(fmtBytes(proc.peak_memory), 'pk_mem')} className="cursor-pointer">
                 <span className="text-zinc-500 text-[10px] block">Peak Memory</span>
@@ -350,7 +315,7 @@ export function ProcessDetail({
               </div>
               <div onClick={() => copyText(`${proc.peak_cpu?.toFixed(1)}%`, 'pk_cpu')} className="cursor-pointer">
                 <span className="text-zinc-500 text-[10px] block">Peak CPU</span>
-                <span className="font-mono text-zinc-200 select-all">{proc.peak_cpu ? proc.peak_cpu.toFixed(1) : 0}%</span>
+                <span className="font-mono text-zinc-200 select-all">{(proc.peak_cpu ?? 0).toFixed(1)}%</span>
               </div>
             </div>
           </div>
@@ -362,7 +327,7 @@ export function ProcessDetail({
         <div className="px-5 py-2">
           <div className="flex items-center justify-between text-[10px] uppercase font-semibold tracking-wider text-zinc-400 mb-1">
             <span>Working Directory</span>
-            <button onClick={handleRevealExplorer} className="text-blue-400 hover:text-blue-300 flex items-center gap-1 text-[10px] normal-case cursor-pointer">
+            <button onClick={handleRevealExplorer} className="text-teal-400 hover:text-teal-300 flex items-center gap-1 text-[10px] normal-case cursor-pointer">
               <Folder size={11} /> Reveal in Explorer
             </button>
           </div>
@@ -419,27 +384,27 @@ export function ProcessDetail({
 
       {/* Process Control Action Bar */}
       <div className="px-5 py-4 mt-auto border-t border-white/[0.08] bg-[#0d1017]">
-        <div className="text-[10px] uppercase font-semibold tracking-wider text-zinc-400 mb-2.5">Process Lifecycle Controls</div>
+        <div className="text-[10px] uppercase font-semibold tracking-wider text-zinc-400 mb-2.5">Stop Process</div>
         <div className="flex flex-col gap-2">
           <div className="flex gap-2">
             <button
-              onClick={() => onKill(proc.pid, 'graceful')}
+              onClick={() => onKill(proc, 'graceful')}
               className="btn-warning flex-1 flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Shield size={13} /> Graceful Stop
+              <Shield size={13} /> Ask to Close
             </button>
             <button
-              onClick={() => onKill(proc.pid, 'force')}
+              onClick={() => onKill(proc, 'force')}
               className="btn-danger flex-1 flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Zap size={13} /> Force Kill
+              <Zap size={13} /> Force Stop
             </button>
           </div>
           <button
-            onClick={() => onKill(proc.pid, 'tree')}
+            onClick={() => onKill(proc, 'tree')}
             className="w-full py-2 px-3 text-xs font-semibold rounded-lg bg-red-600/20 text-red-300 border border-red-500/30 hover:bg-red-600/30 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            Kill Process Tree (Workers + Daemon)
+            Force Stop With Children
           </button>
           <div className="flex gap-2 mt-1">
             <button
@@ -448,14 +413,12 @@ export function ProcessDetail({
             >
               <Search size={12} /> Search Online
             </button>
-            {onHideToggle && (
               <button
                 onClick={() => onHideToggle(proc)}
                 className="flex-1 py-1.5 px-2 text-xs rounded-lg bg-white/[0.04] text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.08] transition-all flex items-center justify-center gap-1 cursor-pointer"
               >
-                <EyeOff size={12} /> {isPortHidden ? (proc.port > 0 ? 'Unhide Port' : 'Unhide Process') : (proc.port > 0 ? 'Hide Port' : 'Hide Process')}
+                <EyeOff size={12} /> {isPortHidden ? (proc.port > 0 ? 'Unhide Port' : 'Unhide App') : (proc.port > 0 ? 'Hide Port' : 'Hide App')}
               </button>
-            )}
           </div>
         </div>
       </div>

@@ -1,10 +1,10 @@
 #!/bin/bash
 set -e
 
-echo "🚀 Building LocalCosmos in release mode..."
+echo "🚀 Building pCosmos in release mode..."
 swift build -c release
 
-APP_NAME="LocalCosmos"
+APP_NAME="pCosmos"
 BUNDLE_DIR="$APP_NAME.app"
 CONTENTS_DIR="$BUNDLE_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
@@ -44,7 +44,7 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
     <key>CFBundleExecutable</key>
     <string>$APP_NAME</string>
     <key>CFBundleIdentifier</key>
-    <string>com.alexstoia.LocalCosmos</string>
+    <string>com.alexstoia.pCosmos</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -73,4 +73,4 @@ EOF
 echo "🔏 Code signing $BUNDLE_DIR..."
 codesign --force --deep --sign - "$BUNDLE_DIR"
 
-echo "✨ Build succeeded! $BUNDLE_DIR is ready with Neon Atomic icon."
+echo "✨ Build succeeded! $BUNDLE_DIR."

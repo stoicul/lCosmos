@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "LocalCosmos",
-  "version": "0.1.1",
-  "identifier": "com.localcosmos.windows",
+  "productName": "pCosmos",
+  "version": "0.2.0",
+  "identifier": "dev.pcosmos.desktop",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -12,17 +12,18 @@
   "app": {
     "windows": [
       {
-        "title": "LocalCosmos",
+        "title": "pCosmos",
         "width": 1200,
         "height": 750,
-        "minWidth": 800,
+        "minWidth": 960,
         "minHeight": 500,
         "resizable": true,
         "fullscreen": false
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost",
+      "devCsp": null
     }
   },
   "bundle": {
@@ -37,6 +38,11 @@
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
+    },
+    "windows": {
+      "wix": {
+        "upgradeCode": "62031038-26b0-503c-85c8-c8962b248ce5"
+      }
     }
   }
 }

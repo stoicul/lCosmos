@@ -13,7 +13,7 @@ import {
   Terminal,
   Link
 } from 'lucide-react';
-import type { PortProcess } from './ProcessDetail';
+import type { KillMode, PortProcess } from '../lib/types';
 
 export interface ContextMenuState {
   x: number;
@@ -25,12 +25,14 @@ interface Props {
   state: ContextMenuState;
   onClose: () => void;
   isTracked: boolean;
-  onToggleTrack: (pid: number) => void;
+  /** Set when the process runs on another machine. */
+  remote?: { host: string; tunnel: boolean };
+  onToggleTrack: (proc: PortProcess) => void;
   isFav: boolean;
   onToggleFav: (proc: PortProcess) => void;
   onHideToggle: (proc: PortProcess) => void;
-  onKill: (pid: number, mode: 'graceful' | 'force' | 'tree') => void;
-  onOpenBrowser: (port: number) => void;
+  onKill: (proc: PortProcess, mode: KillMode) => void;
+  onOpenBrowser: (proc: PortProcess) => void;
   onRevealExplorer: (path: string) => void;
   onSearchOnline: (proc: PortProcess) => void;
   onFlashStatus: (msg: string) => void;
@@ -40,6 +42,7 @@ export function ContextMenu({
   state,
   onClose,
   isTracked,
+  remote,
   onToggleTrack,
   isFav,
   onToggleFav,
@@ -79,15 +82,15 @@ export function ContextMenu({
 
   // Clamp coordinates within screen viewport
   const menuWidth = 240;
-  const menuHeight = 360;
-  const x = Math.min(state.x, window.innerWidth - menuWidth - 10);
-  const y = Math.min(state.y, window.innerHeight - menuHeight - 10);
+  const menuHeight = 430;
+  const x = Math.max(10, Math.min(state.x, window.innerWidth - menuWidth - 10));
+  const y = Math.max(10, Math.min(state.y, window.innerHeight - menuHeight - 10));
 
   return (
     <div
       ref={menuRef}
       style={{ left: x, top: y }}
-      className="fixed z-50 w-60 rounded-xl bg-[#141824] border border-white/[0.12] shadow-2xl p-1.5 text-xs text-zinc-200 select-none backdrop-blur-md animate-in fade-in zoom-in-95 duration-100"
+      className="fixed z-50 w-60 rounded-xl bg-[#141824] border border-white/[0.12] shadow-2xl p-1.5 text-xs text-zinc-200 select-none backdrop-blur-md"
     >
       {/* Target Title Header */}
       <div className="px-2.5 py-1.5 border-b border-white/[0.06] mb-1">
@@ -100,17 +103,17 @@ export function ContextMenu({
       {/* Primary Tracking Action */}
       <button
         onClick={() => {
-          onToggleTrack(proc.pid);
+          onToggleTrack(proc);
           onClose();
         }}
         className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors font-semibold ${
           isTracked
             ? 'text-emerald-400 hover:bg-emerald-500/10'
-            : 'text-blue-400 hover:bg-blue-500/10'
+            : 'text-teal-400 hover:bg-teal-500/10'
         }`}
       >
-        <Activity size={14} className={isTracked ? 'text-emerald-400 animate-pulse' : 'text-blue-400'} />
-        <span>{isTracked ? 'Stop Tracking Process' : 'Start Tracking Telemetry'}</span>
+        <Activity size={14} className={isTracked ? 'text-emerald-400 animate-pulse' : 'text-teal-400'} />
+        <span>{isTracked ? 'Stop Tracking' : 'Track Process'}</span>
       </button>
 
       <div className="my-1 border-t border-white/[0.06]" />
@@ -119,17 +122,17 @@ export function ContextMenu({
       {proc.port > 0 && (
         <button
           onClick={() => {
-            onOpenBrowser(proc.port);
+            onOpenBrowser(proc);
             onClose();
           }}
           className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left hover:bg-white/[0.06] text-zinc-200 transition-colors"
         >
           <Globe size={14} className="text-cyan-400" />
-          <span>Open in Browser</span>
+          <span>{remote?.tunnel ? 'Open Through Tunnel' : 'Open in Browser'}</span>
         </button>
       )}
 
-      {proc.cwd && (
+      {proc.cwd && !remote && (
         <button
           onClick={() => {
             onRevealExplorer(proc.cwd);
@@ -146,11 +149,11 @@ export function ContextMenu({
       {proc.port > 0 ? (
         <>
           <button
-            onClick={() => copy(`http://localhost:${proc.port}`, 'Local URL')}
+            onClick={() => copy(`http://${remote?.host ?? 'localhost'}:${proc.port}`, 'URL')}
             className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left hover:bg-white/[0.06] text-zinc-300 transition-colors"
           >
             <Link size={14} className="text-zinc-400" />
-            <span>Copy Localhost URL</span>
+            <span>Copy URL</span>
           </button>
 
           <button
@@ -214,7 +217,7 @@ export function ContextMenu({
         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left hover:bg-white/[0.06] text-zinc-300 transition-colors"
       >
         <EyeOff size={14} className="text-zinc-400" />
-        <span>{proc.port > 0 ? 'Hide Port from View' : 'Hide Process from View'}</span>
+        <span>{proc.port > 0 ? 'Hide This Port' : 'Hide This App'}</span>
       </button>
 
       <div className="my-1 border-t border-white/[0.06]" />
@@ -222,35 +225,35 @@ export function ContextMenu({
       {/* Process Lifecycle & Kill */}
       <button
         onClick={() => {
-          onKill(proc.pid, 'graceful');
+          onKill(proc, 'graceful');
           onClose();
         }}
         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left hover:bg-amber-500/10 text-amber-400 transition-colors"
       >
         <Shield size={14} />
-        <span>Graceful Stop (SIGTERM)</span>
+        <span>Ask to Close</span>
       </button>
 
       <button
         onClick={() => {
-          onKill(proc.pid, 'force');
+          onKill(proc, 'force');
           onClose();
         }}
         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left hover:bg-red-500/10 text-red-400 transition-colors"
       >
         <Zap size={14} />
-        <span>Force Kill (SIGKILL)</span>
+        <span>Force Stop</span>
       </button>
 
       <button
         onClick={() => {
-          onKill(proc.pid, 'tree');
+          onKill(proc, 'tree');
           onClose();
         }}
         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left hover:bg-red-600/20 text-red-300 font-semibold transition-colors"
       >
         <XCircle size={14} className="text-red-400" />
-        <span>Kill Process Tree</span>
+        <span>Force Stop With Children</span>
       </button>
     </div>
   );

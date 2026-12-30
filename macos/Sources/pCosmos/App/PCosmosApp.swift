@@ -73,13 +73,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
                 backing: .buffered,
                 defer: false
             )
-            window.title = "LocalCosmos — Local Port & Process Inspector"
+            window.title = "pCosmos — Port & Process Inspector"
             window.minSize = NSSize(width: 840, height: 520)
             window.isReleasedWhenClosed = false
             window.contentViewController = hostingController
             window.center()
             window.titlebarAppearsTransparent = true
-            window.setFrameAutosaveName("LocalCosmosMainWindowAutosave")
+            window.setFrameAutosaveName("pCosmosMainWindowAutosave")
             self.mainWindow = window
         }
 
@@ -92,7 +92,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
         if let button = item.button {
             button.image = createMenuBarLogoImage()
             button.title = ""
-            button.toolTip = "LocalCosmos: Quick Port & Process Inspector"
+            button.toolTip = "pCosmos: Quick Port & Process Inspector"
             button.action = #selector(togglePopover)
             button.target = self
         }
@@ -109,7 +109,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
         self.popover = popover
     }
 
-    /// Renders the Observatory 'l' orbital brand logo as a high-resolution macOS menu bar template image
+    /// Renders the Observatory 'p' orbital brand logo as a high-resolution macOS menu bar template image
     private func createMenuBarLogoImage() -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let image = NSImage(size: size, flipped: false) { rect in
@@ -135,7 +135,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
             let coreRect = CGRect(x: center.x - coreR, y: center.y - coreR, width: coreR * 2, height: coreR * 2)
             ctx.fillEllipse(in: coreRect)
 
-            // 3. Punch out Observatory 'l' glyph and orbital node cleanly
+            // 3. Punch out Observatory 'p' glyph and orbital node cleanly
             let pt: (CGFloat, CGFloat) -> CGPoint = { x, y in
                 let sx = 50.0 + (x - 50.0) * 1.2
                 let sy = 50.0 + (y - 50.0) * 1.2
@@ -145,24 +145,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
             ctx.saveGState()
             ctx.setBlendMode(.destinationOut)
 
-            let lPath = CGMutablePath()
-            lPath.move(to: pt(49.0, 35.6))
-            lPath.addLine(to: pt(49.0, 55.2))
-            lPath.addCurve(to: pt(53.3, 59.1), control1: pt(49.0, 57.8), control2: pt(50.5, 59.1))
-            lPath.addCurve(to: pt(56.5, 58.2), control1: pt(54.5, 59.1), control2: pt(55.6, 58.8))
-            lPath.addLine(to: pt(57.5, 61.2))
-            lPath.addCurve(to: pt(52.2, 62.5), control1: pt(56.0, 62.0), control2: pt(54.2, 62.5))
-            lPath.addCurve(to: pt(45.0, 55.3), control1: pt(47.4, 62.5), control2: pt(45.0, 59.9))
-            lPath.addLine(to: pt(45.0, 40.4))
-            lPath.addLine(to: pt(41.8, 40.4))
-            lPath.addCurve(to: pt(45.0, 37.4), control1: pt(42.0, 38.8), control2: pt(43.0, 37.7))
-            lPath.closeSubpath()
+            let stem = CGMutablePath()
+            stem.move(to: pt(46.6, 36.2))
+            stem.addLine(to: pt(46.6, 64.0))
+            stem.addLine(to: pt(42.6, 64.0))
+            stem.addLine(to: pt(42.6, 41.0))
+            stem.addLine(to: pt(39.4, 41.0))
+            stem.addCurve(to: pt(42.6, 38.0), control1: pt(39.6, 39.4), control2: pt(40.6, 38.3))
+            stem.closeSubpath()
 
-            ctx.addPath(lPath)
+            ctx.addPath(stem)
             ctx.fillPath()
 
-            let nodeCenter = pt(57.6, 43.8)
-            let nodeR: CGFloat = 0.75
+            let nodeCenter = pt(52.4, 46.6)
+            let bowlR = 7.8 * 1.2 * 0.01 * w
+            ctx.setLineWidth(4.0 * 1.2 * 0.01 * w)
+            ctx.strokeEllipse(in: CGRect(x: nodeCenter.x - bowlR, y: nodeCenter.y - bowlR, width: bowlR * 2, height: bowlR * 2))
+
+            let nodeR: CGFloat = 0.5
             ctx.fillEllipse(in: CGRect(x: nodeCenter.x - nodeR, y: nodeCenter.y - nodeR, width: nodeR * 2, height: nodeR * 2))
             ctx.restoreGState()
 
