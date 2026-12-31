@@ -174,7 +174,7 @@ struct LocalMachineTests {
 
     @MainActor @Test func tracksMarkedProcessesUntilTheyExit() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("pcosmos-\(UUID().uuidString)/sessions.json")
-        let tracker = ProcessTrackerService(storage: file)
+        let tracker = ProcessTrackerService(storage: file, defaults: UserDefaults(suiteName: "pcosmos-test-\(UUID().uuidString)")!)
         // Not a system tool: macOS hides the environment of those.
         let app = try #require(ProcessInfo.processInfo.environment["PCOSMOS_TEST_SLEEPER"].map { URL(fileURLWithPath: $0) }, "set PCOSMOS_TEST_SLEEPER")
         let process = Process()

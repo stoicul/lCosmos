@@ -36,6 +36,8 @@ nohup python3 -m http.server "$web" --bind 127.0.0.1 --directory "$dir/web" > /d
 if [ "${PCOSMOS_TEST_ADD_ACCOUNT:-0}" = "1" ]; then
     account_secret="$(openssl rand -hex 12)"
     sudo sysadminctl -addUser pcosmostest -password "$account_secret" -home /tmp/pcosmostest >&2
+    # Macs with Remote Login limited to some accounts keep the list in this group.
+    sudo dseditgroup -o edit -a pcosmostest -t user com.apple.access_ssh >&2 || true
     sudo mkdir -p /tmp/pcosmostest && sudo chown pcosmostest /tmp/pcosmostest
     echo "PCOSMOS_TEST_ACCOUNT=pcosmostest"
     echo "PCOSMOS_TEST_ACCOUNT_SECRET=$account_secret"

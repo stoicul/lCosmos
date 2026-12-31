@@ -81,7 +81,7 @@ struct SSHTests {
     private func state() -> AppState {
         let defaults = UserDefaults(suiteName: "pcosmos-test-\(UUID().uuidString)")!
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pcosmos-\(UUID().uuidString)")
-        let state = AppState(defaults: defaults, tracker: ProcessTrackerService(storage: folder.appendingPathComponent("s.json")), autoRefresh: false)
+        let state = AppState(defaults: defaults, tracker: ProcessTrackerService(storage: folder.appendingPathComponent("s.json"), defaults: defaults), autoRefresh: false)
         state.trackerService.autoTrackEnabled = false
         state.confirm = { _ in true }
         return state
@@ -186,7 +186,7 @@ struct SSHTests {
     }
 
     private func picture<V: View>(_ view: V, _ path: String, size: NSSize? = NSSize(width: 1240, height: 780)) async throws {
-        let controller = NSHostingController(rootView: view)
+        let controller = NSHostingController(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentViewController: controller)
         window.styleMask = [.titled, .fullSizeContentView]
         window.setContentSize(size ?? controller.view.fittingSize)

@@ -29,7 +29,7 @@ struct Confirmation {
 @MainActor
 public final class AppState: ObservableObject {
     /// The target name of this Mac. Any other target is the id of a server.
-    public static let local = "local"
+    nonisolated public static let local = "local"
 
     private let defaults: UserDefaults
 
@@ -88,8 +88,9 @@ public final class AppState: ObservableObject {
     /// Asks before something is stopped. Tests answer for the person.
     var confirm: (Confirmation) -> Bool = AppState.ask
 
-    public init(defaults: UserDefaults = .standard, tracker: ProcessTrackerService = .shared, autoRefresh: Bool = true) {
+    public init(defaults: UserDefaults = .standard, tracker: ProcessTrackerService? = nil, autoRefresh: Bool = true) {
         self.defaults = defaults
+        let tracker = tracker ?? .shared
         trackerService = tracker
         func saved<T>(_ key: String, _ fallback: T) -> T { defaults.object(forKey: "pCosmos_\(key)") as? T ?? fallback }
         hosts = defaults.data(forKey: "pCosmos_Hosts").flatMap { try? JSONDecoder().decode([HostProfile].self, from: $0) } ?? []

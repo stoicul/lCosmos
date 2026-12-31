@@ -9,7 +9,7 @@ public final class ProcessTrackerService: ObservableObject {
     @Published public var sessions: [TrackedProcessSession] = []
     @Published public var autoTrackEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(autoTrackEnabled, forKey: "pCosmos_AutoTrackEnabled")
+            defaults.set(autoTrackEnabled, forKey: "pCosmos_AutoTrackEnabled")
         }
     }
 
@@ -22,13 +22,15 @@ public final class ProcessTrackerService: ObservableObject {
     private var checked: Set<String> = []
 
     private let storageURL: URL
+    private let defaults: UserDefaults
 
-    /// `storage` is for tests, to stay away from real sessions.
-    public init(storage: URL? = nil) {
+    /// The arguments are for tests, to stay away from real sessions and settings.
+    public init(storage: URL? = nil, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("pCosmos", isDirectory: true)
         storageURL = storage ?? folder.appendingPathComponent("tracked_sessions.json")
         try? FileManager.default.createDirectory(at: storageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        self.autoTrackEnabled = UserDefaults.standard.object(forKey: "pCosmos_AutoTrackEnabled") as? Bool ?? true
+        self.autoTrackEnabled = defaults.object(forKey: "pCosmos_AutoTrackEnabled") as? Bool ?? true
         loadPersistedSessions()
         startBackgroundTimers()
     }
