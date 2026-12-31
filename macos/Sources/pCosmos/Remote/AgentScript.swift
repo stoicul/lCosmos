@@ -1,4 +1,5 @@
 /// The collector that runs on a Windows server while a connection is open.
+/// It must end with an empty line, or PowerShell keeps waiting for the rest of the last function.
 /// This is a copy of `windows/src-tauri/src/agent.ps1`, so the app stays a single file. A test keeps the two the same.
 enum AgentScript {
     static let source = #"""
@@ -84,6 +85,7 @@ enum AgentScript {
         }
         '@@PCOSMOS@@' + (ConvertTo-PCosmosJson $reply)
     }
+
 
     """#
 }

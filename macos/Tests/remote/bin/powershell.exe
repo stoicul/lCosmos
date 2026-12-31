@@ -53,6 +53,8 @@ for line in sys.stdin:
     if not call:
         agent += line
         continue
+    # Like the real one, PowerShell only runs a function's definition after an empty line.
+    assert agent.endswith("}\n\n")
     assert "function Invoke-PCosmos" in agent and "function Get-PCosmosScan" in agent
     req = json.loads(call.group(1))
     try:

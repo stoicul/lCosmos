@@ -21,8 +21,8 @@ struct RemoteTests {
     @Test func agentIsTheSameAsOnWindows() throws {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../windows/src-tauri/src/agent.ps1")
         let original = try String(contentsOf: file, encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(AgentScript.source.trimmingCharacters(in: .newlines) == original.trimmingCharacters(in: .newlines))
-        #expect(AgentScript.source.hasSuffix("}\n"))
+        #expect(AgentScript.source == original)
+        #expect(AgentScript.source.hasSuffix("}\n\n"), "PowerShell needs the empty line to finish the last function")
     }
 
     @Test func refusesHostsThatLookLikeOptions() {
