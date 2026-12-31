@@ -70,6 +70,14 @@ public enum KnownPortsRegistry {
         8086: KnownPortDetail(name: "InfluxDB", category: .database, description: "InfluxDB Time Series database API"),
         2379: KnownPortDetail(name: "etcd Client", category: .database, description: "etcd distributed key-value store client port", defaultProtocol: "tcp"),
 
+        1433: KnownPortDetail(name: "SQL Server", category: .database, description: "Microsoft SQL Server", defaultProtocol: "tcp"),
+        1521: KnownPortDetail(name: "Oracle Database", category: .database, description: "Relational database", defaultProtocol: "tcp"),
+        5672: KnownPortDetail(name: "RabbitMQ", category: .backend, description: "Message broker", defaultProtocol: "tcp"),
+        15672: KnownPortDetail(name: "RabbitMQ Management", category: .backend, description: "Message broker dashboard"),
+        9092: KnownPortDetail(name: "Kafka", category: .backend, description: "Event streaming broker", defaultProtocol: "tcp"),
+        9222: KnownPortDetail(name: "DevTools Debug Port", category: .ide, description: "Browser remote debugging"),
+        9229: KnownPortDetail(name: "Node.js Inspector", category: .ide, description: "V8 debugger"),
+
         // Containers & Cloud & Orchestration
         2375: KnownPortDetail(name: "Docker Engine (Unencrypted)", category: .container, description: "Docker daemon REST API endpoint", defaultProtocol: "tcp"),
         2376: KnownPortDetail(name: "Docker Engine (TLS)", category: .container, description: "Secure Docker daemon REST API", defaultProtocol: "tcp"),
@@ -103,142 +111,23 @@ public enum KnownPortsRegistry {
         5353: KnownPortDetail(name: "mDNS / Bonjour", category: .system, description: "Multicast DNS discovery / Apple Bonjour", defaultProtocol: "udp")
     ]
 
-    public static func matchService(port: Int, processName: String, commandLine: String) -> (name: String, category: ServiceCategory, description: String) {
-        let lowerName = processName.lowercased()
-        let lowerCmd = commandLine.lowercased()
+    /// Ports that mean something else, or only mean something, on a Windows server.
+    private static let windowsPorts: [Int: KnownPortDetail] = [
+        5000: KnownPortDetail(name: "Flask / API Server", category: .backend, description: "Common port for web APIs"),
+        7000: KnownPortDetail(name: "Caddy", category: .tunnel, description: "Reverse proxy / web server"),
+        135: KnownPortDetail(name: "RPC", category: .system, description: "Remote procedure call"),
+        139: KnownPortDetail(name: "NetBIOS", category: .system, description: "Windows file sharing (legacy)"),
+        445: KnownPortDetail(name: "SMB", category: .system, description: "Windows file sharing"),
+        1433: KnownPortDetail(name: "SQL Server", category: .database, description: "Microsoft SQL Server"),
+        3389: KnownPortDetail(name: "RDP", category: .system, description: "Remote desktop"),
+        5985: KnownPortDetail(name: "WinRM", category: .system, description: "Windows remote management"),
+        5986: KnownPortDetail(name: "WinRM", category: .system, description: "Windows remote management (HTTPS)"),
+        47001: KnownPortDetail(name: "WinRM", category: .system, description: "Windows remote management")
+    ]
 
-        // 1. AI & Machine Learning Models detection (high priority)
-        if lowerName.contains("ollama") || lowerCmd.contains("ollama") {
-            return ("Ollama LLM Engine", .ai, "Local LLM runner serving models via REST API")
-        }
-        if lowerName.contains("lmstudio") || lowerCmd.contains("lm studio") || lowerCmd.contains("lms") {
-            return ("LM Studio Server", .ai, "Local LLM runner with OpenAI-compatible API")
-        }
-        if lowerName.contains("comfyui") || lowerCmd.contains("comfyui") || lowerCmd.contains("main.py --listen") && lowerCmd.contains("comfy") {
-            return ("ComfyUI", .ai, "Generative AI diffusion graph workstation")
-        }
-        if lowerCmd.contains("stable-diffusion") || lowerCmd.contains("automatic1111") || lowerCmd.contains("webui.sh") || lowerCmd.contains("forge") && lowerCmd.contains("webui") {
-            return ("Stable Diffusion WebUI", .ai, "Image generation model web server")
-        }
-        if lowerName.contains("llama-server") || lowerCmd.contains("llama-server") || lowerCmd.contains("llama.cpp") {
-            return ("llama.cpp Server", .ai, "High-performance C++ LLM inference engine")
-        }
-        if lowerCmd.contains("vllm") || lowerName.contains("vllm") {
-            return ("vLLM Inference Server", .ai, "High-throughput LLM serving engine")
-        }
-        if lowerCmd.contains("mlx_lm") || lowerCmd.contains("mlx-lm") || lowerCmd.contains("mlx.server") {
-            return ("Apple MLX LLM Server", .ai, "Apple Silicon native MLX model inference engine")
-        }
-        if lowerCmd.contains("chroma") || lowerName.contains("chroma") {
-            return ("ChromaDB Vector DB", .ai, "AI vector database for document embeddings")
-        }
-        if lowerName.contains("qdrant") || lowerCmd.contains("qdrant") {
-            return ("Qdrant Vector DB", .ai, "Vector search engine for embeddings and RAG")
-        }
-        if lowerCmd.contains("open-webui") || lowerCmd.contains("open_webui") {
-            return ("Open WebUI", .ai, "User interface for local and cloud LLMs")
-        }
-        if lowerCmd.contains("langflow") || lowerCmd.contains("flowise") {
-            return ("Langflow / Flowise", .ai, "Visual AI agent and RAG workflow builder")
-        }
-        if lowerCmd.contains("whisper") || lowerCmd.contains("faster-whisper") {
-            return ("Whisper AI Audio Server", .ai, "Local speech-to-text transcription engine")
-        }
-        if lowerCmd.contains("tensorboard") {
-            return ("TensorBoard", .ai, "Machine learning experiment visualizer")
-        }
-        if lowerCmd.contains("jupyter") {
-            return ("Jupyter Notebook", .ai, "AI / Data science interactive notebook")
-        }
-
-        // 2. Web & Frontend Dev
-        if lowerCmd.contains("next") || lowerCmd.contains("vite") || lowerCmd.contains("webpack") || lowerCmd.contains("astro") || lowerCmd.contains("nuxt") || lowerCmd.contains("remix") || lowerCmd.contains("svelte") {
-            let tool = if lowerCmd.contains("next") { "Next.js" }
-                else if lowerCmd.contains("vite") { "Vite Dev Server" }
-                else if lowerCmd.contains("astro") { "Astro Dev Server" }
-                else if lowerCmd.contains("nuxt") { "Nuxt.js" }
-                else if lowerCmd.contains("remix") { "Remix App" }
-                else { "Frontend Dev Server" }
-            return (tool, .web, "Local frontend application dev server")
-        }
-
-        // 3. Containers & Virtualization
-        if lowerName.contains("docker") || lowerCmd.contains("docker") || lowerName.contains("orbstack") || lowerCmd.contains("orbstack") || lowerName.contains("containerd") || lowerName.contains("k3s") || lowerName.contains("kube") {
-            let containerTool = if lowerName.contains("orbstack") || lowerCmd.contains("orbstack") { "OrbStack" }
-                else if lowerName.contains("docker") || lowerCmd.contains("docker") { "Docker Container" }
-                else { "Kubernetes / Container" }
-            return (containerTool, .container, "Virtualization or containerized service port forwarding")
-        }
-
-        // 4. Databases
-        if lowerName.contains("postgres") || lowerCmd.contains("postgres") {
-            return ("PostgreSQL Server", .database, "PostgreSQL database server")
-        }
-        if lowerName.contains("mysql") || lowerCmd.contains("mysqld") || lowerName.contains("mariadb") {
-            return ("MySQL / MariaDB", .database, "MySQL database server")
-        }
-        if lowerName.contains("redis") || lowerCmd.contains("redis-server") {
-            return ("Redis Server", .database, "In-memory database and caching service")
-        }
-        if lowerName.contains("mongod") || lowerCmd.contains("mongodb") {
-            return ("MongoDB Server", .database, "NoSQL document database server")
-        }
-
-        // 5. Tunnels & Proxies
-        if lowerName.contains("cloudflared") || lowerCmd.contains("cloudflared") {
-            return ("Cloudflare Tunnel", .tunnel, "Secure Cloudflare tunnel connection")
-        }
-        if lowerName.contains("ngrok") || lowerCmd.contains("ngrok") {
-            return ("ngrok Tunnel", .tunnel, "Public secure tunneling endpoint")
-        }
-        if lowerName.contains("caddy") || lowerCmd.contains("caddy") {
-            return ("Caddy Web Server", .tunnel, "Modern HTTPS reverse proxy & web server")
-        }
-        if lowerName.contains("nginx") || lowerCmd.contains("nginx") {
-            return ("Nginx Reverse Proxy", .tunnel, "High performance web server & reverse proxy")
-        }
-
-        // 6. Backend runtimes & frameworks
-        if lowerName.contains("python") || lowerCmd.contains("uvicorn") || lowerCmd.contains("gunicorn") || lowerCmd.contains("fastapi") || lowerCmd.contains("django") || lowerCmd.contains("flask") {
-            let pyName = if lowerCmd.contains("uvicorn") { "FastAPI / Uvicorn" }
-                else if lowerCmd.contains("django") || lowerCmd.contains("manage.py") { "Django Server" }
-                else if lowerCmd.contains("flask") { "Flask App" }
-                else { "Python Web Server" }
-            return (pyName, .backend, "Python backend application")
-        }
-
-        if lowerName.contains("node") || lowerName.contains("bun") || lowerName.contains("deno") {
-            let runtime = if lowerName.contains("bun") { "Bun Service" } else if lowerName.contains("deno") { "Deno Service" } else { "Node.js Service" }
-            return (runtime, .backend, "JavaScript / TypeScript runtime backend server")
-        }
-
-        if lowerName.contains("ruby") || lowerCmd.contains("rails") || lowerCmd.contains("puma") {
-            return ("Ruby on Rails / Puma", .backend, "Ruby web application server")
-        }
-
-        if lowerName.contains("java") || lowerCmd.contains("spring") {
-            return ("Java / Spring Boot", .backend, "JVM backend microservice")
-        }
-
-        if lowerName.contains("go") || lowerCmd.contains("go-build") {
-            return ("Go Application", .backend, "Compiled Golang web/API server")
-        }
-
-        if lowerName.contains("cargo") || lowerCmd.contains("target/debug") {
-            return ("Rust Application", .backend, "Rust HTTP server")
-        }
-
-        // 7. Check Port Registry Lookup
-        if let known = portMap[port] {
-            return (known.name, known.category, known.description)
-        }
-
-        // 8. Fallback for system daemons
-        let systemNames = ["controlcenter", "launchd", "rapportd", "sharingd", "systemmanager", "identityservicesd", "mdnsresponder"]
-        if systemNames.contains(where: { lowerName.contains($0) }) {
-            return (processName, .system, "macOS system daemon")
-        }
-
-        return (processName.isEmpty ? "Unknown" : processName, .other, "Local process listening on port \(port)")
+    /// What usually listens on a port. Only a guess, so it is used when the process itself says nothing.
+    public static func lookup(_ port: Int, isMac: Bool) -> ServiceMatch? {
+        guard let detail = (isMac ? nil : windowsPorts[port]) ?? portMap[port] else { return nil }
+        return ServiceMatch(detail.name, detail.category, "Guessed from the port number")
     }
 }

@@ -2,400 +2,315 @@ import SwiftUI
 
 public struct DashboardView: View {
     @ObservedObject var appState: AppState
+    @FocusState private var searchFocused: Bool
 
     public init(appState: AppState) {
         self.appState = appState
     }
 
-    private let mainViews: [ServiceCategory] = [.all, .trackers, .topConsumers]
-    private let categoryViews: [ServiceCategory] = [.ai, .web, .backend, .database, .container, .tunnel, .system, .other]
-
     public var body: some View {
         NavigationSplitView {
-            // Sidebar with Distinct Sections
-            List(selection: $appState.selectedCategory) {
-                Section("Tools & Profiling") {
-                    ForEach(mainViews) { category in
-                        NavigationLink(value: category) {
-                            HStack(spacing: 8) {
-                                Image(systemName: category.iconName)
-                                    .foregroundColor(category.color)
-                                    .frame(width: 18)
-                                Text(category.rawValue)
-                                    .font(.system(size: 13, weight: appState.selectedCategory == category ? .semibold : .regular))
-                                Spacer()
-                                let count = countForCategory(category)
-                                if count > 0 {
-                                    Text("\(count)")
-                                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                                        .foregroundColor(
-                                            category == .topConsumers ? .red :
-                                            (category == .trackers ? CosmosTheme.royalBlue : .secondary)
-                                        )
-                                }
-                            }
-                            .padding(.vertical, 2)
+            SidebarView(appState: appState)
+                .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 320)
+        } detail: {
+            VStack(spacing: 0) {
+                HostBar(appState: appState)
+                Divider()
+                banners
+                HStack(spacing: 0) {
+                    if appState.selectedCategory == .trackers {
+                        TrackersView(appState: appState, trackerService: appState.trackerService)
+                            .id(appState.target)
+                    } else {
+                        VStack(spacing: 0) {
+                            toolbar
+                            Divider()
+                            list
+                            Divider()
+                            footer
                         }
-                        .tag(category)
+                        .frame(minWidth: 420)
+                        if let selected = appState.selectedProcess {
+                            Divider()
+                            ProcessDetailView(appState: appState, process: selected)
+                                .frame(minWidth: 320, idealWidth: 360, maxWidth: 420)
+                                .background(Color(NSColor.windowBackgroundColor))
+                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                        }
                     }
                 }
+                .animation(.easeInOut(duration: 0.2), value: appState.selectedProcess?.id)
+            }
+        }
+        .sheet(item: $appState.connectRequest) { ConnectView(appState: appState, request: $0) }
+        .background {
+            // Shortcuts without a visible button.
+            Group {
+                Button("") { searchFocused = true }.keyboardShortcut("f")
+                Button("") { Task { await appState.refresh() } }.keyboardShortcut("r")
+            }
+            .opacity(0)
+            .accessibilityHidden(true)
+        }
+    }
 
-                Section("Service Categories") {
-                    ForEach(categoryViews) { category in
-                        NavigationLink(value: category) {
-                            HStack(spacing: 8) {
-                                Image(systemName: category.iconName)
-                                    .foregroundColor(category.color)
-                                    .frame(width: 18)
-                                Text(category.rawValue)
-                                    .font(.system(size: 13, weight: appState.selectedCategory == category ? .semibold : .regular))
-                                Spacer()
-                                let count = countForCategory(category)
-                                if count > 0 {
-                                    Text("\(count)")
-                                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                                        .foregroundColor(.secondary)
-                                }
-                            }
-                            .padding(.vertical, 2)
-                        }
-                        .tag(category)
-                    }
-                }
+    // MARK: - Header
 
-                Section("Filters & Display") {
-                    Toggle(isOn: $appState.hideSystemProcesses) {
-                        Label("Hide System Daemons", systemImage: "shield.slash")
-                    }
-                    .toggleStyle(.switch)
-
-                    Toggle(isOn: $appState.showHiddenPorts) {
-                        Label("Show Hidden Ports", systemImage: "eye")
-                    }
-                    .toggleStyle(.switch)
-
-                    Toggle(isOn: $appState.enableResourceAlerts) {
-                        Label("High Usage Alerts", systemImage: "bell.badge")
-                    }
-                    .toggleStyle(.switch)
-
-                    if appState.enableResourceAlerts {
-                        Button {
-                            let testProc = appState.processes.first
-                            let targetPid = testProc?.pid ?? 37683
-                            let title = testProc?.displayTitle ?? "Test Process"
-                            let port = testProc?.port ?? 3000
-                            appState.sendSystemNotification(
-                                title: "🚨 Critical Resource Alert: \(title)",
-                                subtitle: "PID \(targetPid) exceeded 80% CPU threshold",
-                                body: "\(title) • 92.4% CPU, 1.6 GB Memory\nClick to inspect in pCosmos.",
-                                pid: targetPid,
-                                port: port
-                            )
-                        } label: {
-                            Label("Test System Alert", systemImage: "bell.and.waveform")
-                                .font(.caption)
-                                .foregroundColor(CosmosTheme.royalBlue)
-                        }
-                        .buttonStyle(.borderless)
-                        .padding(.vertical, 2)
-                    }
+    @ViewBuilder private var banners: some View {
+        if appState.isRemote, appState.host?.elevated == false {
+            Text("Signed in without administrator rights, so some command lines are missing and other users' processes can't be stopped.")
+                .font(.system(size: 11)).foregroundColor(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.vertical, 5)
+            Divider()
+        }
+        if let error = appState.scanError {
+            banner("bolt.horizontal.circle.fill", .red, error.message + (appState.isLost && appState.host != nil ? " The list below is the last one received." : "")) {
+                if appState.isLost, let profile = appState.currentHost {
+                    let connecting = appState.links[profile.id] == .connecting
+                    Button(connecting ? "Reconnecting…" : "Reconnect") { Task { await appState.reconnect(profile) } }.disabled(connecting)
+                    Button("Back to This Mac") { appState.select(AppState.local) }
                 }
             }
-            .listStyle(.sidebar)
-            .navigationTitle("pCosmos")
-            .frame(minWidth: 215, idealWidth: 235)
-        } detail: {
-            if appState.selectedCategory == .trackers {
-                // Dedicated Process Trackers & Profiler View
-                TrackersView(trackerService: appState.trackerService)
-            } else {
-                // Main Content Area with Collapsible Detail Pane
-                HStack(spacing: 0) {
-                    // Main List & Controls Column
-                    VStack(spacing: 0) {
-                        // 2-Line Header Layout
-                        VStack(spacing: 10) {
-                            // Line 1: Logo, Brand Title, Category Tag, and Summary Stats
-                            HStack(spacing: 12) {
-                                AppLogoView(size: 28)
-
-                                VStack(alignment: .leading, spacing: 1) {
-                                    HStack(spacing: 6) {
-                                        Text("pCosmos")
-                                            .font(.system(size: 15, weight: .bold, design: .rounded))
-                                            .foregroundColor(.primary)
-
-                                        Text("•")
-                                            .foregroundColor(.secondary.opacity(0.4))
-                                            .font(.caption)
-
-                                        Text(appState.selectedCategory.rawValue)
-                                            .font(.system(size: 13, weight: .semibold))
-                                            .foregroundColor(CosmosTheme.royalBlue)
-                                    }
-
-                                    Text("Port & Process Inspector")
-                                        .font(.system(size: 10, weight: .medium))
-                                        .foregroundColor(.secondary)
-                                }
-
-                                Spacer()
-
-                                // Quick summary pill
-                                HStack(spacing: 6) {
-                                    Text("\(appState.filteredProcesses.count) ports")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundColor(.secondary)
-
-                                    Text("•")
-                                        .foregroundColor(.secondary.opacity(0.4))
-                                        .font(.caption2)
-
-                                    Text(appState.formattedTotalMemory)
-                                        .font(.system(size: 11, weight: .medium))
-                                        .foregroundColor(.secondary)
-                                }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.primary.opacity(0.04))
-                                .cornerRadius(6)
-                            }
-
-                            // Line 2: Search Bar, Auto-Refresh Picker, and Refresh Button
-                            HStack(spacing: 10) {
-                                // Full flexible search bar
-                                HStack(spacing: 6) {
-                                    Image(systemName: "magnifyingglass")
-                                        .foregroundColor(.secondary)
-                                        .font(.system(size: 11))
-                                    TextField("Search port, service name, PID, or command...", text: $appState.searchQuery)
-                                        .textFieldStyle(.plain)
-                                        .font(.system(size: 11))
-                                    if !appState.searchQuery.isEmpty {
-                                        Button {
-                                            appState.searchQuery = ""
-                                        } label: {
-                                            Image(systemName: "xmark.circle.fill")
-                                                .foregroundColor(.secondary)
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 6)
-                                .background(Color.primary.opacity(0.04))
-                                .cornerRadius(7)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 7)
-                                        .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
-                                )
-
-                                // Refresh Interval Picker
-                                Picker("", selection: $appState.autoRefreshInterval) {
-                                    Text("2s").tag(2.0)
-                                    Text("3s").tag(3.0)
-                                    Text("5s").tag(5.0)
-                                    Text("10s").tag(10.0)
-                                    Text("Manual").tag(0.0)
-                                }
-                                .pickerStyle(.menu)
-                                .frame(width: 88)
-                                .onChange(of: appState.autoRefreshInterval) { _ in
-                                    appState.setupTimer()
-                                }
-
-                                // Refresh Button
-                                Button {
-                                    Task { await appState.refresh() }
-                                } label: {
-                                    Image(systemName: "arrow.clockwise")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundColor(CosmosTheme.royalBlue)
-                                        .rotationEffect(.degrees(appState.isLoading ? 360 : 0))
-                                        .animation(appState.isLoading ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: appState.isLoading)
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .help("Refresh now")
-                            }
-
-                            // Stability & Average Controls for Top 10 Consumers (if selected)
-                            if appState.selectedCategory == .topConsumers {
-                                HStack(spacing: 10) {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "flame.fill")
-                                            .foregroundColor(.red)
-                                            .font(.caption2)
-                                        Text("Top 10 Resource Ranking")
-                                            .font(.caption2.bold())
-                                    }
-
-                                    Spacer()
-
-                                    Picker("Window", selection: $appState.historyWindowMinutes) {
-                                        Text("Last 5m").tag(5)
-                                        Text("Last 15m").tag(15)
-                                        Text("Last 30m").tag(30)
-                                        Text("Last 1h (Default)").tag(60)
-                                        Text("Last 2h").tag(120)
-                                    }
-                                    .pickerStyle(.menu)
-                                    .font(.caption2)
-                                    .controlSize(.small)
-                                    .onChange(of: appState.historyWindowMinutes) { _ in
-                                        appState.recalculateTopConsumersSnapshot()
-                                    }
-
-                                    Toggle(isOn: $appState.liveTopConsumersUpdate) {
-                                        Text("Live Updates")
-                                            .font(.caption2)
-                                    }
-                                    .toggleStyle(.checkbox)
-                                    .controlSize(.small)
-
-                                    if !appState.liveTopConsumersUpdate {
-                                        Button("Recalculate") {
-                                            appState.recalculateTopConsumersSnapshot()
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.mini)
-                                    }
-                                }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.red.opacity(0.08))
-                                .cornerRadius(6)
-                            }
-
-                            // High Resource Warning Banner if present
-                            if let alert = appState.recentHighUsageAlert {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "exclamationmark.triangle.fill")
-                                        .foregroundColor(.orange)
-                                        .font(.caption2)
-                                    Text(alert)
-                                        .font(.caption2.weight(.medium))
-                                    Spacer()
-                                    Button {
-                                        appState.recentHighUsageAlert = nil
-                                    } label: {
-                                        Image(systemName: "xmark")
-                                            .font(.caption2)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.orange.opacity(0.12))
-                                .cornerRadius(6)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .background(Color.primary.opacity(0.02))
-
-                        Divider()
-
-                        if appState.filteredProcesses.isEmpty {
-                            VStack(spacing: 12) {
-                                Image(systemName: appState.selectedCategory == .topConsumers ? "flame" : "network.slash")
-                                    .font(.system(size: 36))
-                                    .foregroundColor(.secondary.opacity(0.4))
-                                    .padding(.top, 40)
-                                Text(appState.selectedCategory == .topConsumers ? "No high consumers found" : "No active ports found")
-                                    .font(.headline)
-                                    .foregroundColor(.secondary)
-                                Text("Try clearing your search query or changing category filters.")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary.opacity(0.8))
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        } else {
-                            List(selection: $appState.selectedProcess) {
-                                ForEach(appState.groupedByCategory, id: \.category) { group in
-                                    Section {
-                                        ForEach(group.items) { item in
-                                            PortRowView(appState: appState, process: item, isCompact: false)
-                                                .tag(item)
-                                        }
-                                    } header: {
-                                        HStack(spacing: 6) {
-                                            Image(systemName: group.category.iconName)
-                                                .foregroundColor(group.category.color)
-                                            Text(group.category.rawValue)
-                                                .font(.subheadline.bold())
-                                            Spacer()
-                                            Text(group.items.count == 1 ? "1 port" : "\(group.items.count) ports")
-                                                .font(.caption)
-                                                .foregroundColor(.secondary)
-                                        }
-                                        .padding(.vertical, 2)
-                                    }
-                                }
-                            }
-                            .listStyle(.inset(alternatesRowBackgrounds: true))
-                        }
-
-                        Divider()
-
-                        // Status Bar
-                        HStack {
-                            Text("\(appState.filteredProcesses.count) active listening ports")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-
-                            Spacer()
-
-                            if let msg = appState.statusMessage {
-                                Text(msg)
-                                    .font(.caption.bold())
-                                    .foregroundColor(CosmosTheme.royalBlue)
-                                    .transition(.opacity)
-                            } else {
-                                Text("Total Memory: \(appState.formattedTotalMemory)")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .background(Color.primary.opacity(0.02))
-                    }
-                    .frame(minWidth: 420)
-
-                    // Collapsible Detail Inspector Pane (Appears when selected, completely disappears when closed)
-                    if let selected = appState.selectedProcess {
-                        Divider()
-
-                        ProcessDetailView(appState: appState, process: selected)
-                            .frame(minWidth: 320, idealWidth: 360, maxWidth: 420)
-                            .background(Color(NSColor.windowBackgroundColor))
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                    }
-                }
-                .animation(.easeInOut(duration: 0.2), value: appState.selectedProcess)
+        } else if let alert = appState.recentHighUsageAlert {
+            banner("exclamationmark.triangle.fill", .orange, alert) {
+                Button { appState.recentHighUsageAlert = nil } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.plain).help("Dismiss").accessibilityLabel("Dismiss warning")
             }
         }
     }
 
-    private func countForCategory(_ category: ServiceCategory) -> Int {
-        if category == .all {
-            return appState.filteredProcesses.count
-        }
-        if category == .trackers {
-            let active = appState.trackerService.activeSessionsCount
-            return active > 0 ? active : appState.trackerService.sessions.count
-        }
-        if category == .topConsumers {
-            let sorted = appState.processes.filter {
-                if appState.hideSystemProcesses && $0.isSystemDaemon { return false }
-                return true
+    private func banner<Content: View>(_ icon: String, _ color: Color, _ text: String, @ViewBuilder actions: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: icon).foregroundColor(color)
+                Text(text).textSelection(.enabled)
+                Spacer()
+                actions().controlSize(.small)
             }
-            return min(10, sorted.count)
+            .font(.system(size: 12))
+            .padding(.horizontal, 16).padding(.vertical, 7)
+            .background(color.opacity(0.12))
+            Divider()
         }
-        return appState.processes.filter {
-            $0.category == category && (!appState.hideSystemProcesses || !$0.isSystemDaemon)
-        }.count
+    }
+
+    private var toolbar: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+                    TextField("Search by port, name, PID or command (⌘F)", text: $appState.searchQuery)
+                        .textFieldStyle(.plain)
+                        .focused($searchFocused)
+                    if !appState.searchQuery.isEmpty {
+                        Button { appState.searchQuery = "" } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.secondary) }
+                            .buttonStyle(.plain).accessibilityLabel("Clear search")
+                    }
+                }
+                .font(.system(size: 12))
+                .padding(.horizontal, 9).padding(.vertical, 6)
+                .background(Color.primary.opacity(0.04))
+                .cornerRadius(7)
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color.primary.opacity(0.1)))
+
+                if appState.selectedCategory != .topConsumers {
+                    Picker("Sort", selection: $appState.sortOrder) {
+                        ForEach(SortOrder.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .fixedSize()
+                }
+                Picker("Refresh", selection: $appState.autoRefreshInterval) {
+                    ForEach([2.0, 3, 5, 10, 30], id: \.self) { Text("every \(Int($0))s").tag($0) }
+                    Text("manually").tag(0.0)
+                }
+                .fixedSize()
+                Button { Task { await appState.refresh() } } label: { Image(systemName: "arrow.clockwise") }
+                    .disabled(appState.isLost)
+                    .help("Refresh now (⌘R)").accessibilityLabel("Refresh now")
+            }
+            if appState.selectedCategory == .topConsumers {
+                HStack(spacing: 14) {
+                    Text("Ranked by average and peak CPU and memory.").foregroundColor(.secondary)
+                    Spacer()
+                    Picker("Over the last", selection: $appState.historyWindowMinutes) {
+                        Text("5 minutes").tag(5)
+                        Text("15 minutes").tag(15)
+                        Text("30 minutes").tag(30)
+                        Text("hour").tag(60)
+                        Text("2 hours").tag(120)
+                    }
+                    .fixedSize()
+                    Toggle("Hold this ranking", isOn: Binding(get: { appState.heldRanking != nil }, set: appState.holdRanking))
+                }
+            }
+        }
+        .font(.system(size: 12))
+        .controlSize(.small)
+        .padding(.horizontal, 16).padding(.vertical, 9)
+    }
+
+    // MARK: - List
+
+    @ViewBuilder private var list: some View {
+        let sections = appState.sections
+        if sections.isEmpty {
+            empty
+        } else {
+            List(selection: $appState.selectedId) {
+                ForEach(sections) { section in
+                    Section {
+                        ForEach(rows(of: section)) { row in
+                            switch row.content {
+                            case .group(let group):
+                                GroupRowView(appState: appState, group: group, category: section.category)
+                            case .process(let process, let indented):
+                                HStack(spacing: 8) {
+                                    if let rank = row.rank {
+                                        Text("\(rank)").font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundColor(.red).frame(width: 20)
+                                    }
+                                    PortRowView(appState: appState, process: process)
+                                }
+                                .padding(.leading, indented ? 22 : 0)
+                            }
+                        }
+                    } header: {
+                        HStack(spacing: 6) {
+                            Image(systemName: section.category.iconName).foregroundColor(section.category.color)
+                            Text(section.category.rawValue).font(.subheadline.bold())
+                            Text("\(section.items.count)").font(.caption).foregroundColor(.secondary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+            .listStyle(.inset)
+        }
+    }
+
+    private struct Row: Identifiable {
+        enum Content {
+            case group(AppState.AppGroup)
+            case process(ProcessPortInfo, indented: Bool)
+        }
+        let id: String
+        let content: Content
+        var rank: Int?
+    }
+
+    private func rows(of section: AppState.CategorySection) -> [Row] {
+        if section.category == .topConsumers {
+            return section.items.enumerated().map { Row(id: $1.id, content: .process($1, indented: false), rank: $0 + 1) }
+        }
+        return section.groups.flatMap { group -> [Row] in
+            guard group.items.count > 1 else { return group.items.map { Row(id: $0.id, content: .process($0, indented: false)) } }
+            let children = appState.expandedGroups.contains(group.id) ? group.items.map { Row(id: $0.id, content: .process($0, indented: true)) } : []
+            return [Row(id: group.id, content: .group(group))] + children
+        }
+    }
+
+    private var empty: some View {
+        VStack(spacing: 10) {
+            AppLogoView(size: 52)
+            if appState.host == nil {
+                Text(appState.scanError == nil ? "Reading the processes on \(appState.machineName)…" : "Nothing to show yet")
+            } else if !appState.searchQuery.isEmpty {
+                Text("Nothing matches “\(appState.searchQuery)”")
+                Button("Clear Search") { appState.searchQuery = "" }
+            } else if appState.selectedCategory == .favorites {
+                Text("No favorites on this machine")
+                Text("Use the star on any row to keep it here.").font(.caption)
+            } else {
+                Text("Nothing in this category")
+            }
+        }
+        .foregroundColor(.secondary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var footer: some View {
+        let shown = appState.filteredProcesses
+        return HStack {
+            Text("\(shown.byProcess.count) processes, \(shown.filter(\.isListening).count) listening ports")
+            Spacer()
+            if let message = appState.statusMessage {
+                Text(message).bold().foregroundColor(appState.statusIsError ? .red : CosmosTheme.accent).lineLimit(1).help(message)
+            } else {
+                Text("\(Format.bytes(shown.totalMemory)) in use by these")
+            }
+        }
+        .font(.caption)
+        .foregroundColor(.secondary)
+        .padding(.horizontal, 16).padding(.vertical, 6)
+    }
+}
+
+struct SidebarView: View {
+    @ObservedObject var appState: AppState
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 9) {
+                AppLogoView(size: 28)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("pCosmos").font(.system(size: 15, weight: .bold, design: .rounded))
+                    Text("Processes Cosmos").font(.system(size: 10.5)).foregroundColor(.secondary)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 10)
+            HostSwitcher(appState: appState).padding(.horizontal, 10).padding(.bottom, 6)
+
+            List(selection: Binding(get: { appState.selectedCategory }, set: { appState.selectedCategory = $0 ?? .all })) {
+                Section { ForEach(ServiceCategory.views) { item($0) } }
+                Section("Categories") {
+                    ForEach(ServiceCategory.services.filter { appState.count($0) > 0 || $0 == appState.selectedCategory }) { item($0) }
+                }
+                Section("Show") {
+                    Toggle("Group by app", isOn: $appState.groupByApp).help("Collect the processes of one app into a single row")
+                    Toggle("Background processes", isOn: $appState.showBackground).help("Also list processes that use no network and match no known app")
+                    Toggle("System processes", isOn: Binding(get: { !appState.hideSystemProcesses }, set: { appState.hideSystemProcesses = !$0 }))
+                    Toggle("Hidden items (\(appState.hiddenCount))", isOn: $appState.showHiddenPorts)
+                }
+                Section("Alerts") {
+                    Toggle("Warn about heavy use", isOn: $appState.enableResourceAlerts)
+                    if appState.enableResourceAlerts { AlertLimits(appState: appState).labelsHidden() }
+                }
+            }
+            .listStyle(.sidebar)
+            .toggleStyle(.checkbox)
+            .font(.system(size: 12))
+        }
+    }
+
+    private func item(_ category: ServiceCategory) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: category.iconName).foregroundColor(category.color).frame(width: 18)
+            Text(category.rawValue).font(.system(size: 13)).lineLimit(1)
+            Spacer()
+            let count = appState.count(category)
+            if count > 0 { Text("\(count)").font(.system(size: 11, design: .rounded)).foregroundColor(.secondary) }
+        }
+        .tag(category)
+    }
+}
+
+/// When to warn. CPU counts one busy core as 100%, like Activity Monitor.
+struct AlertLimits: View {
+    @ObservedObject var appState: AppState
+
+    var body: some View {
+        Picker("CPU limit", selection: $appState.cpuAlertThreshold) {
+            ForEach([50.0, 70, 80, 90, 200, 400], id: \.self) { Text("\(Int($0))% CPU").tag($0) }
+        }
+        .help("100% is one busy core, like in Activity Monitor")
+        Picker("Memory limit", selection: $appState.memoryAlertThresholdMB) {
+            Text("500 MB").tag(500.0)
+            Text("1 GB").tag(1000.0)
+            Text("1.5 GB").tag(1500.0)
+            Text("2 GB").tag(2000.0)
+            Text("4 GB").tag(4000.0)
+            Text("8 GB").tag(8000.0)
+        }
     }
 }

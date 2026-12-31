@@ -1,0 +1,3 @@
+#!/bin/sh
+# Keeps a tunnel open until the connection closes, like findstr on Windows.
+exec cat > /dev/null

@@ -1,85 +1,64 @@
 import Foundation
 
-public struct ProcessMetricSample: Codable {
-    public let timestamp: Date
-    public let memoryBytes: UInt64
-    public let cpuPercentage: Double
-
-    public init(timestamp: Date = Date(), memoryBytes: UInt64, cpuPercentage: Double) {
-        self.timestamp = timestamp
-        self.memoryBytes = memoryBytes
-        self.cpuPercentage = cpuPercentage
-    }
+public struct ProcessMetrics {
+    public var avgMemory: UInt64 = 0
+    public var avgCPU = 0.0
+    public var peakMemory: UInt64 = 0
+    public var peakCPU = 0.0
+    public var score = 0.0
+    public var sampleCount = 0
 }
 
+/// CPU and memory of each listed process over the last two hours. Every machine has its own.
 public final class ProcessHistoryTracker {
-    public static let shared = ProcessHistoryTracker()
+    private struct Entry {
+        var startTime: UInt64
+        var samples: [PerformanceSample] = []
+    }
 
-    private var history: [Int32: [ProcessMetricSample]] = [:]
+    private static let keepSeconds: TimeInterval = 7200
+    private var entries: [Int32: Entry] = [:]
     private let lock = NSLock()
 
     public init() {}
 
-    /// Record a new sample for a PID
-    public func recordSample(pid: Int32, memoryBytes: UInt64, cpuPercentage: Double, maxWindowSeconds: TimeInterval = 3600) {
+    public func record(pid: Int32, startTime: UInt64, cpu: Double, memory: UInt64, at now: Date = Date()) {
         lock.lock()
         defer { lock.unlock() }
-
-        let now = Date()
-        let cutoff = now.addingTimeInterval(-maxWindowSeconds)
-
-        var samples = history[pid] ?? []
-        samples.append(ProcessMetricSample(timestamp: now, memoryBytes: memoryBytes, cpuPercentage: cpuPercentage))
-
-        // Prune samples older than max window
-        samples = samples.filter { $0.timestamp >= cutoff }
-        history[pid] = samples
+        // A different start time means the PID was reused.
+        if entries[pid]?.startTime != startTime { entries[pid] = Entry(startTime: startTime) }
+        entries[pid]?.samples.append(PerformanceSample(timestamp: now, cpuPercent: cpu, memoryBytes: memory))
+        let cutoff = now.addingTimeInterval(-Self.keepSeconds)
+        if let old = entries[pid]?.samples.prefix(while: { $0.timestamp < cutoff }).count, old > 0 {
+            entries[pid]?.samples.removeFirst(old)
+        }
     }
 
-    /// Calculate rolling metrics for a PID over a specific window in seconds
-    public func getMetrics(pid: Int32, windowSeconds: TimeInterval = 3600) -> (avgMemory: UInt64, avgCPU: Double, peakMemory: UInt64, peakCPU: Double, score: Double, sampleCount: Int) {
+    public func samples(pid: Int32, windowSeconds: TimeInterval) -> [PerformanceSample] {
         lock.lock()
         defer { lock.unlock() }
-
         let cutoff = Date().addingTimeInterval(-windowSeconds)
-        guard let allSamples = history[pid] else {
-            return (0, 0.0, 0, 0.0, 0.0, 0)
-        }
-
-        let samples = allSamples.filter { $0.timestamp >= cutoff }
-        guard !samples.isEmpty else {
-            return (0, 0.0, 0, 0.0, 0.0, 0)
-        }
-
-        let totalMem = samples.reduce(0) { $0 + $1.memoryBytes }
-        let totalCPU = samples.reduce(0.0) { $0 + $1.cpuPercentage }
-        let count = Double(samples.count)
-
-        let avgMem = UInt64(Double(totalMem) / count)
-        let avgCPU = totalCPU / count
-
-        let peakMem = samples.map { $0.memoryBytes }.max() ?? avgMem
-        let peakCPU = samples.map { $0.cpuPercentage }.max() ?? avgCPU
-
-        // Composite scoring formula:
-        // (Avg Memory in MB * 1.0) + (Avg CPU% * 25.0) + (Peak Memory in MB * 0.2) + (Peak CPU% * 5.0)
-        let avgMemMB = Double(avgMem) / (1024 * 1024)
-        let peakMemMB = Double(peakMem) / (1024 * 1024)
-        let score = (avgMemMB * 1.0) + (avgCPU * 25.0) + (peakMemMB * 0.2) + (peakCPU * 5.0)
-
-        return (avgMem, avgCPU, peakMem, peakCPU, score, samples.count)
+        return entries[pid]?.samples.filter { $0.timestamp >= cutoff } ?? []
     }
 
-    /// Clean up PIDs that no longer exist
-    public func pruneDeadPids(activePids: Set<Int32>) {
+    public func metrics(pid: Int32, windowSeconds: TimeInterval) -> ProcessMetrics {
+        let samples = samples(pid: pid, windowSeconds: windowSeconds)
+        guard !samples.isEmpty else { return ProcessMetrics() }
+        var m = ProcessMetrics(sampleCount: samples.count)
+        let count = Double(samples.count)
+        m.avgMemory = UInt64(samples.reduce(0.0) { $0 + Double($1.memoryBytes) } / count)
+        m.avgCPU = samples.reduce(0.0) { $0 + $1.cpuPercent } / count
+        m.peakMemory = samples.map(\.memoryBytes).max() ?? 0
+        m.peakCPU = samples.map(\.cpuPercent).max() ?? 0
+        // One busy core weighs as much as 2.5 GB of memory.
+        let mb = { (bytes: UInt64) in Double(bytes) / 1_048_576 }
+        m.score = mb(m.avgMemory) + m.avgCPU * 25 + mb(m.peakMemory) * 0.2 + m.peakCPU * 5
+        return m
+    }
+
+    public func keepOnly(_ pids: Set<Int32>) {
         lock.lock()
         defer { lock.unlock() }
-
-        let trackedPids = Array(history.keys)
-        for pid in trackedPids {
-            if !activePids.contains(pid) {
-                history.removeValue(forKey: pid)
-            }
-        }
+        entries = entries.filter { pids.contains($0.key) }
     }
 }

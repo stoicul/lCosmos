@@ -1,8 +1,13 @@
 import SwiftUI
 import AppKit
 
+// ssh runs this app to ask for a password; see `Askpass`.
+if Askpass.answerIfAsked() { exit(0) }
+
 if CommandLine.arguments.contains("--scan") || CommandLine.arguments.contains("--cli") {
-    let ports = PortScannerService.shared.scanListeningPortsSync()
+    var options = ScanOptions()
+    options.includeUDP = CommandLine.arguments.contains("--udp")
+    let ports = LocalMachine.shared.scanSync(options).processes.filter(\.isListening)
     print("\n🪐 pCosmos - Active Listening Ports (\(ports.count) detected):")
     print("------------------------------------------------------------------------------------------------------------------------")
     // %s expects a C string, so Swift strings are padded by hand.

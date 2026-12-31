@@ -32,8 +32,8 @@ public struct TrackedSessionRowView: View {
                             .font(.system(size: 9, weight: .bold))
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
-                            .background(CosmosTheme.royalBlue.opacity(0.12))
-                            .foregroundColor(CosmosTheme.royalBlue)
+                            .background(CosmosTheme.accent.opacity(0.12))
+                            .foregroundColor(CosmosTheme.accent)
                             .cornerRadius(3)
                     }
 
@@ -60,7 +60,7 @@ public struct TrackedSessionRowView: View {
                     if session.status == .running {
                         Text("• \(String(format: "%.1f%% CPU", session.currentCpu)), \(session.formattedCurrentMemory)")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(CosmosTheme.royalBlue)
+                            .foregroundColor(CosmosTheme.accent)
                     } else {
                         Text("• Peak: \(String(format: "%.1f%% CPU", session.peakCpu)), \(session.formattedPeakMemory)")
                             .font(.system(size: 10))
@@ -99,7 +99,7 @@ public struct TrackedSessionRowView: View {
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 8)
-        .background(isSelected ? CosmosTheme.royalBlue.opacity(0.1) : (isHovering ? Color.primary.opacity(0.04) : Color.clear))
+        .background(isSelected ? CosmosTheme.accent.opacity(0.1) : (isHovering ? Color.primary.opacity(0.04) : Color.clear))
         .cornerRadius(8)
         .contentShape(Rectangle())
         .onHover { hovering in

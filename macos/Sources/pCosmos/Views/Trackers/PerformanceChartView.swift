@@ -47,7 +47,7 @@ public struct PerformanceChartView: View {
 
                     if mode == .memory || mode == .both {
                         HStack(spacing: 5) {
-                            Circle().fill(CosmosTheme.royalBlue).frame(width: 8, height: 8)
+                            Circle().fill(CosmosTheme.accent).frame(width: 8, height: 8)
                             Text("Memory: \(formattedCurrentMem) (Peak: \(formattedPeakMem))")
                                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                                 .foregroundColor(.primary)
@@ -56,7 +56,7 @@ public struct PerformanceChartView: View {
 
                     Spacer()
 
-                    Text("\(samples.count)s duration")
+                    Text("last \(Format.duration(seconds: seconds))")
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
@@ -78,14 +78,14 @@ public struct PerformanceChartView: View {
                             metricPath(geo: geo, values: samples.map { Double($0.memoryBytes) }, maxVal: Double(max(1024*1024, peakMemoryBytes)))
                                 .fill(
                                     LinearGradient(
-                                        colors: [CosmosTheme.royalBlue.opacity(0.25), CosmosTheme.royalBlue.opacity(0.02)],
+                                        colors: [CosmosTheme.accent.opacity(0.25), CosmosTheme.accent.opacity(0.02)],
                                         startPoint: .top,
                                         endPoint: .bottom
                                     )
                                 )
 
                             metricStrokePath(geo: geo, values: samples.map { Double($0.memoryBytes) }, maxVal: Double(max(1024*1024, peakMemoryBytes)))
-                                .stroke(CosmosTheme.royalBlue, lineWidth: 2)
+                                .stroke(CosmosTheme.accent, lineWidth: 2)
                         }
 
                         // CPU Area & Line (Orange)
@@ -115,6 +115,7 @@ public struct PerformanceChartView: View {
         }
     }
 
+    private var seconds: Int { Int((samples.last?.timestamp ?? Date()).timeIntervalSince(samples.first?.timestamp ?? Date())) }
     private var currentCpu: Double { samples.last?.cpuPercent ?? 0.0 }
     private var peakCpu: Double { samples.map { $0.cpuPercent }.max() ?? 0.0 }
     private var currentMemoryBytes: UInt64 { samples.last?.memoryBytes ?? 0 }

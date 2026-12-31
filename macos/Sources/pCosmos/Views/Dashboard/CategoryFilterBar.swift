@@ -6,11 +6,9 @@ public struct CategoryFilterBar: View {
     public var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(ServiceCategory.allCases) { category in
+                ForEach([.all, .favorites, .topConsumers] + ServiceCategory.services.filter { appState.count($0) > 0 }) { category in
                     let isSelected = appState.selectedCategory == category
-                    let count = category == .all
-                        ? appState.filteredProcesses.count
-                        : appState.processes.filter { $0.category == category && (!appState.hideSystemProcesses || !$0.isSystemDaemon) }.count
+                    let count = appState.count(category)
 
                     Button {
                         withAnimation(.easeInOut(duration: 0.15)) {
@@ -33,7 +31,7 @@ public struct CategoryFilterBar: View {
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(isSelected ? category.color.opacity(0.85) : Color.primary.opacity(0.05))
+                        .background(isSelected ? (category == .all ? CosmosTheme.accent : category.color).opacity(0.85) : Color.primary.opacity(0.05))
                         .foregroundColor(isSelected ? .white : .primary)
                         .cornerRadius(14)
                     }

@@ -32,7 +32,8 @@ public enum TrackedStatus: Hashable, Codable {
         case .running:
             return "Running"
         case .completed(let code):
-            return code == 0 ? "Completed (Success)" : "Exited (\(code))"
+            // The exit code of another program's process is not known, so 0 only means "no sign of a crash".
+            return code == 0 ? "Exited" : "Exited (\(code))"
         case .crashed(let reason):
             return "Crashed: \(reason)"
         case .stopped:
@@ -80,6 +81,9 @@ public struct TrackedProcessSession: Identifiable, Hashable, Codable {
     public var status: TrackedStatus
     public var samples: [PerformanceSample]
     public var errorLogs: [String]
+    /// The server it runs on, or nil for this Mac. Both are missing in sessions saved by older versions.
+    public var machineId: String?
+    public var startTime: UInt64?
 
     public init(
         id: UUID = UUID(),
@@ -93,7 +97,9 @@ public struct TrackedProcessSession: Identifiable, Hashable, Codable {
         endedAt: Date? = nil,
         status: TrackedStatus = .running,
         samples: [PerformanceSample] = [],
-        errorLogs: [String] = []
+        errorLogs: [String] = [],
+        machineId: String? = nil,
+        startTime: UInt64? = nil
     ) {
         self.id = id
         self.pid = pid
@@ -107,6 +113,8 @@ public struct TrackedProcessSession: Identifiable, Hashable, Codable {
         self.status = status
         self.samples = samples
         self.errorLogs = errorLogs
+        self.machineId = machineId
+        self.startTime = startTime
     }
 
     public var duration: TimeInterval {

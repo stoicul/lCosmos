@@ -1,8 +1,15 @@
 #!/bin/bash
 set -e
 
+cd "$(dirname "$0")/.."
+
+# UNIVERSAL=1 builds for both Apple silicon and Intel, which needs Xcode.
+BUILD_FLAGS=(-c release)
+if [ "${UNIVERSAL:-0}" = "1" ]; then BUILD_FLAGS+=(--arch arm64 --arch x86_64); fi
+
 echo "🚀 Building pCosmos in release mode..."
-swift build -c release
+swift build "${BUILD_FLAGS[@]}"
+BIN_DIR="$(swift build "${BUILD_FLAGS[@]}" --show-bin-path)"
 
 APP_NAME="pCosmos"
 BUNDLE_DIR="$APP_NAME.app"
@@ -16,7 +23,7 @@ mkdir -p "$MACOS_DIR"
 mkdir -p "$RESOURCES_DIR"
 
 # Copy binary
-cp ".build/release/$APP_NAME" "$MACOS_DIR/$APP_NAME"
+cp "$BIN_DIR/$APP_NAME" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
 
 # Generate icon if Assets/AppIcon.icns is missing or out of date
@@ -52,7 +59,7 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.3.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>CFBundleIconFile</key>

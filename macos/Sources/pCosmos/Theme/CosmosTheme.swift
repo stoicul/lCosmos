@@ -1,6 +1,18 @@
 import SwiftUI
 
 public enum CosmosTheme {
+    /// The teal of the logo's orbit, lighter on dark backgrounds.
+    public static let accent = adaptive(light: (0.051, 0.480, 0.440), dark: (0.176, 0.831, 0.749))
+    /// Marks everything that happens on another machine.
+    public static let remote = adaptive(light: (0.427, 0.157, 0.851), dark: (0.655, 0.545, 0.980))
+
+    private static func adaptive(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let c = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
+        })
+    }
+
     // Minimalist Orbital Palette
     public static let royalBlue = Color(red: 0.14, green: 0.39, blue: 0.92) // #2563EB
     public static let deepCharcoal = Color(red: 0.08, green: 0.10, blue: 0.16) // #141A29

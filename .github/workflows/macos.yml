@@ -1,0 +1,74 @@
+name: macOS
+
+on:
+  push:
+    paths: ["macos/**", "windows/src-tauri/src/agent.ps1", ".github/workflows/macos.yml"]
+  pull_request:
+    paths: ["macos/**", "windows/src-tauri/src/agent.ps1", ".github/workflows/macos.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: swift build --build-tests
+
+      - name: Start a test SSH server
+        run: |
+          mkdir -p /tmp/pictures
+          bin="$(swift build --show-bin-path)"
+          printf '#include <unistd.h>\nint main(void) { sleep(120); return 0; }\n' > /tmp/sleeper.c
+          cc -o /tmp/sleeper /tmp/sleeper.c
+          {
+            PCOSMOS_TEST_ADD_ACCOUNT=1 bash Tests/remote/serve.sh
+            echo "PCOSMOS_TEST_APP=$bin/pCosmos"
+            echo "PCOSMOS_TEST_SLEEPER=/tmp/sleeper"
+            echo "PCOSMOS_TEST_PICTURES=/tmp/pictures"
+          } >> "$GITHUB_ENV"
+
+      - name: Test
+        run: swift test
+
+      - name: Server log
+        if: failure()
+        run: sudo tail -60 "$PCOSMOS_TEST_LOG"
+
+      - name: Build the app for Apple silicon and Intel
+        run: |
+          UNIVERSAL=1 bash scripts/build_app.sh
+          lipo -archs pCosmos.app/Contents/MacOS/pCosmos
+          pCosmos.app/Contents/MacOS/pCosmos --scan
+          ditto -c -k --keepParent pCosmos.app pCosmos-macos.zip
+
+      - name: Start the app
+        run: |
+          open -n pCosmos.app
+          sleep 12
+          pgrep -x pCosmos
+          screencapture -x /tmp/pictures/app.png || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: /tmp/pictures
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pCosmos-macos
+          path: macos/pCosmos-macos.zip

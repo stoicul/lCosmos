@@ -1,0 +1,62 @@
+#!/usr/bin/python3
+"""Stands in for PowerShell on a Windows server. Speaks the same protocol as agent.ps1, with made-up processes."""
+import json, os, re, sys, time
+
+WEB = int(os.environ.get("PCOSMOS_TEST_WEB_PORT", "8099"))
+BOOT = int(time.time()) - 90000
+stopped = set()
+
+def processes():
+    busy = int(time.time() * 1e7)
+    node = r'"C:\Program Files\nodejs\node.exe" "D:\sites\shop\server.js"'
+    rows = [
+        [4, 0, "System", "", "", 10**9, 150_000, BOOT],
+        [900, 4, "svchost.exe", "", r"C:\Windows\System32\svchost.exe", 10**8, 30 << 20, BOOT],
+        [1500, 4, "sqlservr.exe", r'"C:\SQL\sqlservr.exe" -sMSSQLSERVER', r"C:\SQL\sqlservr.exe", busy // 2, 6 << 30, BOOT],
+        [2000, 4, "w3wp.exe", r'w3wp.exe -ap "Shop" -v "v4.0"', r"C:\Windows\System32\inetsrv\w3wp.exe", busy // 20, 400 << 20, BOOT + 50],
+        [2001, 4, "w3wp.exe", r'w3wp.exe -ap "Intranet" -v "v4.0"', r"C:\Windows\System32\inetsrv\w3wp.exe", busy // 50, 250 << 20, BOOT + 50],
+        [3000, 4, "node.exe", node, r"C:\Program Files\nodejs\node.exe", busy // 9, 180 << 20, BOOT + 90],
+        [3100, 4, "Caddy.exe", "caddy run", r"C:\caddy\caddy.exe", busy // 90, 40 << 20, BOOT + 90],
+        [4000, 4, "victim.exe", "victim.exe", r"C:\tmp\victim.exe", 10**7, 5 << 20, BOOT + 99],
+        [5000, 4, "quiet.exe", "quiet.exe", r"C:\tmp\quiet.exe", 10**7, 5 << 20, BOOT + 99],
+    ]
+    return [r for r in rows if r[0] not in stopped]
+
+NETSTAT = "\n".join([
+    "  Proto  Local Address          Foreign Address        State           PID",
+    "  TCP    0.0.0.0:1433           0.0.0.0:0              LISTENING       1500",
+    "  TCP    0.0.0.0:80             0.0.0.0:0              LISTENING       4",
+    "  TCP    127.0.0.1:3000         0.0.0.0:0              LISTENING       3000",
+    f"  TCP    127.0.0.1:{WEB}         0.0.0.0:0              LISTENING       3100",
+    "  TCP    10.0.0.5:50100         1.2.3.4:443            ESTABLISHED     4000",
+])
+
+def answer(req):
+    if req["op"] == "hello":
+        return {"hostname": "WIN-TEST", "os": "Windows Server 2022 Standard", "cores": 8, "boot": BOOT, "elevated": False}
+    if req["op"] == "scan":
+        now = time.time()
+        return {"ticks": int(now * 1e7) + 621355968000000000, "idle": int(now * 1e7 * 6), "total_kb": 32 << 20, "free_kb": 9 << 20,
+                "procs": processes(), "netstat": NETSTAT}
+    match = [r for r in processes() if r[0] == req["pid"]]
+    if not match:
+        raise ValueError(f"PID {req['pid']} has already exited.")
+    if match[0][7] != req["start"]:
+        raise ValueError("This PID now belongs to a different process, so it was left alone.")
+    stopped.add(req["pid"])
+    return {"code": 0, "text": ""}
+
+agent = ""
+print("Welcome to the test server")
+for line in sys.stdin:
+    call = re.match(r"Invoke-PCosmos '(\{.*\})'$", line.strip())
+    if not call:
+        agent += line
+        continue
+    assert "function Invoke-PCosmos" in agent and "function Get-PCosmosScan" in agent
+    req = json.loads(call.group(1))
+    try:
+        reply = {"id": req["id"], "data": answer(req)}
+    except ValueError as e:
+        reply = {"id": req["id"], "error": str(e)}
+    print("@@PCOSMOS@@" + json.dumps(reply), flush=True)

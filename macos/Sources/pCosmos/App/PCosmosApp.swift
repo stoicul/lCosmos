@@ -8,10 +8,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
     public var statusItem: NSStatusItem?
     public var popover: NSPopover?
     public var mainWindow: NSWindow?
+    private var settingsWindow: NSWindow?
     public let appState = AppState()
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        NSApp.mainMenu = makeMainMenu()
 
         // 1. Setup UNUserNotificationCenter delegate and authorization for desktop alerts
         setupNotificationCenter()
@@ -24,6 +26,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
     }
 
     private func setupNotificationCenter() {
+        guard AppState.canNotify else { return }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
@@ -50,14 +53,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
     ) {
         let userInfo = response.notification.request.content.userInfo
         let targetPID = userInfo["targetPID"] as? Int32
+        let target = userInfo["target"] as? String ?? AppState.local
 
         Task { @MainActor in
             showMainWindow()
-            if let pid = targetPID {
-                appState.focusProcess(pid: pid)
-            } else if let firstProc = appState.processes.first {
-                appState.focusProcess(pid: firstProc.pid)
-            }
+            if let pid = targetPID { appState.focusProcess(pid: pid, on: target) }
         }
         completionHandler()
     }
@@ -68,12 +68,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
             let hostingController = NSHostingController(rootView: dashboardView)
 
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 1020, height: 660),
+                contentRect: NSRect(x: 0, y: 0, width: 1180, height: 740),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
             )
-            window.title = "pCosmos — Port & Process Inspector"
+            window.title = "pCosmos"
             window.minSize = NSSize(width: 840, height: 520)
             window.isReleasedWhenClosed = false
             window.contentViewController = hostingController
@@ -87,12 +87,66 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Without a menu, standard shortcuts such as copy, paste and quit do nothing, also in text fields.
+    private func makeMainMenu() -> NSMenu {
+        let main = NSMenu()
+        func add(_ title: String, _ items: [NSMenuItem]) {
+            let menu = NSMenu(title: title)
+            menu.items = items
+            let item = NSMenuItem()
+            item.submenu = menu
+            main.addItem(item)
+        }
+        func item(_ title: String, _ action: Selector, _ key: String, target: AnyObject? = nil) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.target = target
+            return item
+        }
+        add("pCosmos", [
+            item("About pCosmos", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
+            .separator(),
+            item("Settings…", #selector(showSettings), ",", target: self),
+            .separator(),
+            item("Hide pCosmos", #selector(NSApplication.hide(_:)), "h"),
+            item("Quit pCosmos", #selector(NSApplication.terminate(_:)), "q"),
+        ])
+        add("Edit", [
+            item("Undo", Selector(("undo:")), "z"),
+            item("Redo", Selector(("redo:")), "Z"),
+            .separator(),
+            item("Cut", #selector(NSText.cut(_:)), "x"),
+            item("Copy", #selector(NSText.copy(_:)), "c"),
+            item("Paste", #selector(NSText.paste(_:)), "v"),
+            item("Select All", #selector(NSText.selectAll(_:)), "a"),
+        ])
+        add("Window", [
+            item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+            item("Close", #selector(NSWindow.performClose(_:)), "w"),
+            item("Open pCosmos", #selector(openMainWindow), "0", target: self),
+        ])
+        return main
+    }
+
+    @objc private func openMainWindow() { showMainWindow() }
+
+    @objc private func showSettings() {
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(appState: appState)))
+            window.title = "pCosmos Settings"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
     private func setupStatusBarItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
             button.image = createMenuBarLogoImage()
             button.title = ""
-            button.toolTip = "pCosmos: Quick Port & Process Inspector"
+            button.toolTip = "pCosmos: Process & Port Inspector"
             button.action = #selector(togglePopover)
             button.target = self
         }
@@ -180,6 +234,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificat
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
         }
+    }
+
+    public func applicationWillTerminate(_ notification: Notification) {
+        appState.closeAll()
     }
 
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

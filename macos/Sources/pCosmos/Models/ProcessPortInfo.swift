@@ -1,212 +1,93 @@
 import Foundation
 
-public struct ProcessPortInfo: Identifiable, Hashable, Codable {
-    public var id: String {
-        "\(pid):\(port):\(transportProtocol):\(localAddress)"
-    }
+/// One row of the list: a process, with one of its listening ports if it has any.
+public struct ProcessPortInfo: Identifiable, Hashable {
+    public var id: String { "\(pid):\(port)" }
 
+    /// 0 when the process is not listening on a port.
     public let port: Int
     public let pid: Int32
+    public var parentPid: Int32 = 0
+    /// Unix seconds. With the PID, this identifies a process even after PIDs are reused.
+    public var startTime: UInt64 = 0
     public let processName: String
-    public let executablePath: String
-    public let commandLine: String
-    public let workingDirectory: String
-    public let user: String
-    public let transportProtocol: String // TCP or UDP
-    public let ipVersion: String // IPv4 or IPv6
-    public let localAddress: String // 127.0.0.1, 0.0.0.0, *, ::1
-    public let state: String // LISTEN, IDLE, etc.
-    public let serviceName: String
-    public let category: ServiceCategory
-    public let serviceDescription: String
-    public var cpuPercentage: Double
-    public var memoryBytes: UInt64
-    public var isFavorite: Bool
-    public var isHidden: Bool
-    public let detectedAt: Date
+    public var executablePath = ""
+    public var commandLine = ""
+    public var workingDirectory = ""
+    public var user = ""
+    public var transportProtocol = ""
+    public var localAddress = ""
+    /// The port accepts connections from other machines.
+    public var isPublic = false
+    public var serviceName = ""
+    public var category = ServiceCategory.other
+    public var serviceDescription = ""
+    /// The last folders of the project it runs in, such as "shop/apps/web".
+    public var projectFolderName = ""
+    /// What it does inside its app, such as "Renderer". Often empty.
+    public var role = ""
+    public var appGroup = ""
+    /// Started with --track-cosmos.
+    public var isAutoTracked = false
+    /// 100 is one busy core, like Activity Monitor.
+    public var cpuPercentage = 0.0
+    public var memoryBytes: UInt64 = 0
+    public var metrics = ProcessMetrics()
 
-    // Rolling Metrics over time window
-    public var avgMemoryBytes: UInt64?
-    public var avgCpuPercentage: Double?
-    public var peakMemoryBytes: UInt64?
-    public var peakCpuPercentage: Double?
-    public var compositeScore: Double?
-    public var sampleCount: Int?
-
-    public init(
-        port: Int,
-        pid: Int32,
-        processName: String,
-        executablePath: String = "",
-        commandLine: String = "",
-        workingDirectory: String = "",
-        user: String = "",
-        transportProtocol: String = "TCP",
-        ipVersion: String = "IPv4",
-        localAddress: String = "127.0.0.1",
-        state: String = "LISTEN",
-        serviceName: String = "",
-        category: ServiceCategory = .other,
-        serviceDescription: String = "",
-        cpuPercentage: Double = 0.0,
-        memoryBytes: UInt64 = 0,
-        isFavorite: Bool = false,
-        isHidden: Bool = false,
-        detectedAt: Date = Date(),
-        avgMemoryBytes: UInt64? = nil,
-        avgCpuPercentage: Double? = nil,
-        peakMemoryBytes: UInt64? = nil,
-        peakCpuPercentage: Double? = nil,
-        compositeScore: Double? = nil,
-        sampleCount: Int? = nil
-    ) {
-        self.port = port
-        self.pid = pid
-        self.processName = processName
-        self.executablePath = executablePath
-        self.commandLine = commandLine
-        self.workingDirectory = workingDirectory
-        self.user = user
-        self.transportProtocol = transportProtocol
-        self.ipVersion = ipVersion
-        self.localAddress = localAddress
-        self.state = state
-        self.serviceName = serviceName.isEmpty ? processName : serviceName
-        self.category = category
-        self.serviceDescription = serviceDescription
-        self.cpuPercentage = cpuPercentage
-        self.memoryBytes = memoryBytes
-        self.isFavorite = isFavorite
-        self.isHidden = isHidden
-        self.detectedAt = detectedAt
-        self.avgMemoryBytes = avgMemoryBytes
-        self.avgCpuPercentage = avgCpuPercentage
-        self.peakMemoryBytes = peakMemoryBytes
-        self.peakCpuPercentage = peakCpuPercentage
-        self.compositeScore = compositeScore
-        self.sampleCount = sampleCount
+    public static func == (a: Self, b: Self) -> Bool {
+        a.id == b.id && a.startTime == b.startTime && a.cpuPercentage == b.cpuPercentage && a.memoryBytes == b.memoryBytes
     }
 
-    public var webURL: URL? {
-        let host = (localAddress == "0.0.0.0" || localAddress == "*" || localAddress == "::1" || localAddress == "::") ? "localhost" : localAddress
-        return URL(string: "http://\(host):\(port)")
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(startTime)
     }
 
-    public var formattedMemory: String {
+    public var isListening: Bool { port > 0 }
+
+    /// Favorites and hidden entries follow the port, or the name when there is no port. PIDs change on every start.
+    public var stableKey: String { isListening ? "port:\(port)" : "app:\(processName)" }
+
+    public var isSystem: Bool { category == .system }
+
+    public var displayTitle: String { projectFolderName.isEmpty ? processName : projectFolderName }
+
+    public var urlScheme: String { [443, 8443, 9443, 5986].contains(port) ? "https" : "http" }
+
+    public var formattedMemory: String { Format.bytes(memoryBytes) }
+    public var formattedCPU: String { Format.percent(cpuPercentage) }
+
+    public func isSame(as other: ProcessPortInfo) -> Bool {
+        pid == other.pid && startTime == other.startTime
+    }
+}
+
+public enum Format {
+    public static func bytes(_ value: UInt64) -> String {
         let formatter = ByteCountFormatter()
         formatter.allowedUnits = [.useMB, .useGB]
         formatter.countStyle = .memory
-        return formatter.string(fromByteCount: Int64(memoryBytes))
+        return formatter.string(fromByteCount: Int64(clamping: value))
     }
 
-    public var formattedAvgMemory: String {
-        guard let avg = avgMemoryBytes else { return formattedMemory }
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useMB, .useGB]
-        formatter.countStyle = .memory
-        return formatter.string(fromByteCount: Int64(avg))
+    public static func percent(_ value: Double) -> String { String(format: "%.1f%%", value) }
+
+    public static func duration(seconds: Int) -> String { seconds < 60 ? "\(max(0, seconds))s" : "\(seconds / 60)m \(seconds % 60)s" }
+
+    public static func duration(_ seconds: UInt64) -> String {
+        let (days, hours, minutes) = (seconds / 86400, seconds % 86400 / 3600, seconds % 3600 / 60)
+        if days > 0 { return "\(days)d \(hours)h" }
+        return hours > 0 ? "\(hours)h \(minutes)m" : "\(minutes)m"
+    }
+}
+
+extension Array where Element == ProcessPortInfo {
+    /// One entry per process, because a process with several ports has several rows.
+    public var byProcess: [ProcessPortInfo] {
+        var seen = Set<Int32>()
+        return filter { seen.insert($0.pid).inserted }
     }
 
-    public var formattedPeakMemory: String {
-        guard let peak = peakMemoryBytes else { return formattedMemory }
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useMB, .useGB]
-        formatter.countStyle = .memory
-        return formatter.string(fromByteCount: Int64(peak))
-    }
-
-    public var isSystemDaemon: Bool {
-        category == .system || user == "root" || executablePath.hasPrefix("/System/") || executablePath.hasPrefix("/usr/libexec/")
-    }
-
-    /// Derived clean project folder path (last 1-2-3 relevant folder levels)
-    public var projectFolderName: String {
-        let raw = !workingDirectory.isEmpty && workingDirectory != "/" ? workingDirectory : extractPathFromCommand(commandLine)
-        guard !raw.isEmpty && raw != "/" && !raw.hasPrefix("/System") && !raw.hasPrefix("/usr") else { return "" }
-
-        // Remove home prefix
-        var path = raw
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        if path.hasPrefix(home) {
-            path = String(path.dropFirst(home.count))
-        }
-        path = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-
-        let genericIgnore: Set<String> = ["users", "personal", "projects", "work", "developer", "repos", "workspace", "src", "poc"]
-        let rawParts = path.components(separatedBy: "/").filter { !$0.isEmpty }
-
-        let filtered = rawParts.filter { !genericIgnore.contains($0.lowercased()) }
-        let candidates = filtered.isEmpty ? rawParts : filtered
-
-        if candidates.isEmpty { return "" }
-        let slice = candidates.suffix(min(3, candidates.count))
-        return slice.joined(separator: "/")
-    }
-
-    /// High-level display title: uses the derived project folder name if available, otherwise app or service name
-    public var displayTitle: String {
-        let proj = projectFolderName
-        if !proj.isEmpty {
-            return proj
-        }
-        return derivedAppName
-    }
-
-    /// Subtitle badge / technology name (e.g. Next.js, Vite, Python, Node)
-    public var technologyName: String {
-        if !serviceName.isEmpty && serviceName != processName && serviceName != displayTitle {
-            return serviceName
-        }
-        return processName
-    }
-
-    /// Derives the high-level application name from binary / commandline paths
-    public var derivedAppName: String {
-        let fullTarget = executablePath.isEmpty ? commandLine : executablePath
-        if let appRange = fullTarget.range(of: "[^/\\s]+\\.app", options: .regularExpression) {
-            let appName = String(fullTarget[appRange])
-            return appName.replacingOccurrences(of: ".app", with: "")
-        }
-
-        if !projectFolderName.isEmpty {
-            return projectFolderName
-        }
-
-        return serviceName.isEmpty ? processName : serviceName
-    }
-
-    /// Rich tooltip information on hover
-    public var tooltipText: String {
-        var lines: [String] = []
-        if !projectFolderName.isEmpty {
-            lines.append("📁 Project: \(projectFolderName)")
-        }
-        lines.append("📦 App: \(derivedAppName)")
-        if !workingDirectory.isEmpty && workingDirectory != "/" {
-            lines.append("📂 CWD: \(workingDirectory)")
-        }
-        if !executablePath.isEmpty {
-            lines.append("📍 Binary: \(executablePath)")
-        }
-        if !commandLine.isEmpty && commandLine != executablePath {
-            let truncatedCmd = commandLine.count > 140 ? String(commandLine.prefix(140)) + "..." : commandLine
-            lines.append("⚡️ Command: \(truncatedCmd)")
-        }
-        lines.append("🔢 PID: \(pid) • Port: \(port) (\(transportProtocol))")
-        if memoryBytes > 0 {
-            lines.append("📊 Memory: \(formattedMemory) • CPU: \(String(format: "%.1f%%", cpuPercentage))")
-        }
-        return lines.joined(separator: "\n")
-    }
-
-    private func extractPathFromCommand(_ cmd: String) -> String {
-        let components = cmd.components(separatedBy: " ")
-        for comp in components {
-            if comp.hasPrefix("/") && !comp.hasPrefix("/usr/") && !comp.hasPrefix("/System/") && !comp.hasPrefix("/bin/") && !comp.hasPrefix("/opt/homebrew/") {
-                let url = URL(fileURLWithPath: comp)
-                return url.deletingLastPathComponent().path
-            }
-        }
-        return ""
-    }
+    public var totalCPU: Double { byProcess.reduce(0) { $0 + $1.cpuPercentage } }
+    public var totalMemory: UInt64 { byProcess.reduce(0) { $0 + $1.memoryBytes } }
 }

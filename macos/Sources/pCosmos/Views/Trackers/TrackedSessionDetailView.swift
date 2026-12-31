@@ -30,8 +30,8 @@ public struct TrackedSessionDetailView: View {
                                     .font(.system(size: 9, weight: .bold))
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 2)
-                                    .background(CosmosTheme.royalBlue.opacity(0.15))
-                                    .foregroundColor(CosmosTheme.royalBlue)
+                                    .background(CosmosTheme.accent.opacity(0.15))
+                                    .foregroundColor(CosmosTheme.accent)
                                     .cornerRadius(4)
                             }
                         }

@@ -10,17 +10,24 @@ public struct MenuBarPopupView: View {
             HStack(spacing: 8) {
                 AppLogoView(size: 24)
 
-                Text("pCosmos")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundColor(.primary)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("pCosmos")
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                    if appState.isRemote {
+                        Text(appState.machineName + (appState.isLost ? " (disconnected)" : ""))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(appState.isLost ? .red : CosmosTheme.remote)
+                            .lineLimit(1)
+                    }
+                }
 
                 Spacer()
 
                 if let status = appState.statusMessage {
                     Text(status)
                         .font(.system(size: 10))
-                        .foregroundColor(.secondary)
-                        .transition(.opacity)
+                        .foregroundColor(appState.statusIsError ? .red : .secondary)
+                        .lineLimit(2)
                 }
 
                 Button {
@@ -28,12 +35,10 @@ public struct MenuBarPopupView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(CosmosTheme.royalBlue)
-                        .rotationEffect(.degrees(appState.isLoading ? 360 : 0))
-                        .animation(appState.isLoading ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: appState.isLoading)
+                        .foregroundColor(CosmosTheme.accent)
                 }
                 .buttonStyle(.plain)
-                .help("Refresh Ports")
+                .help("Refresh now")
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
@@ -83,7 +88,7 @@ public struct MenuBarPopupView: View {
                             .font(.system(size: 28))
                             .foregroundColor(.secondary.opacity(0.5))
                             .padding(.top, 24)
-                        Text(appState.searchQuery.isEmpty ? "No active listening ports found" : "No matches for \"\(appState.searchQuery)\"")
+                        Text(appState.searchQuery.isEmpty ? "Nothing in this category" : "No matches for \"\(appState.searchQuery)\"")
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
                     }
@@ -91,7 +96,7 @@ public struct MenuBarPopupView: View {
                     .padding(.bottom, 24)
                 } else {
                     LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(appState.groupedByCategory, id: \.category) { group in
+                        ForEach(appState.sections) { group in
                             VStack(alignment: .leading, spacing: 4) {
                                 // Category Header
                                 HStack(spacing: 5) {
@@ -140,7 +145,7 @@ public struct MenuBarPopupView: View {
                     }
                     .font(.system(size: 11, weight: .semibold))
                     .buttonStyle(.plain)
-                    .foregroundColor(CosmosTheme.royalBlue)
+                    .foregroundColor(CosmosTheme.accent)
                 }
 
                 Button("Quit") {

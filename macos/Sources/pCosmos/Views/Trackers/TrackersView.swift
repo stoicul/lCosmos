@@ -1,12 +1,17 @@
 import SwiftUI
 
 public struct TrackersView: View {
+    @ObservedObject var appState: AppState
     @ObservedObject var trackerService: ProcessTrackerService
     @State private var selectedSessionId: UUID? = nil
     @State private var showingManualTrackSheet: Bool = false
     @State private var manualPidString: String = ""
 
-    public init(trackerService: ProcessTrackerService) {
+    /// Only the machine on screen, so a server's processes never mix with this Mac's.
+    private var sessions: [TrackedProcessSession] { trackerService.sessions(on: appState.trackerMachine) }
+
+    public init(appState: AppState, trackerService: ProcessTrackerService) {
+        self.appState = appState
         self.trackerService = trackerService
     }
 
@@ -20,13 +25,13 @@ public struct TrackersView: View {
                         HStack(spacing: 8) {
                             Image(systemName: "waveform.path.ecg")
                                 .font(.system(size: 16, weight: .bold))
-                                .foregroundColor(CosmosTheme.royalBlue)
+                                .foregroundColor(CosmosTheme.accent)
 
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("Process Trackers & Profiler")
+                                Text("Process Trackers")
                                     .font(.headline)
                                     .fontWeight(.bold)
-                                Text("\(trackerService.activeSessionsCount) active tracking • \(trackerService.sessions.count) total history")
+                                Text("\(sessions.filter { $0.status == .running }.count) running • \(sessions.count) in total")
                                     .font(.caption2)
                                     .foregroundColor(.secondary)
                             }
@@ -42,9 +47,9 @@ public struct TrackersView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
 
-                        if trackerService.sessions.contains(where: { $0.status != .running }) {
+                        if sessions.contains(where: { $0.status != .running }) {
                             Button("Clear History") {
-                                trackerService.clearCompletedSessions()
+                                trackerService.clearCompletedSessions(on: appState.trackerMachine)
                                 if let sel = selectedSessionId, trackerService.session(for: sel) == nil {
                                     selectedSessionId = nil
                                 }
@@ -55,17 +60,17 @@ public struct TrackersView: View {
                     }
 
                     // Auto-Track Instruction Banner
-                    HStack(spacing: 8) {
+                    if !appState.isRemote { HStack(spacing: 8) {
                         Image(systemName: "info.circle.fill")
-                            .foregroundColor(CosmosTheme.royalBlue)
+                            .foregroundColor(CosmosTheme.accent)
                             .font(.caption)
-                        Text("Auto-Tracking active: Launch any script with ")
+                        Text("Start any script with ")
                             .font(.caption2)
                             .foregroundColor(.secondary)
                         + Text("PCOSMOS_TRACK=1 <cmd>")
                             .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                             .foregroundColor(.primary)
-                        + Text(" to profile automatically.")
+                        + Text(" to track it automatically.")
                             .font(.caption2)
                             .foregroundColor(.secondary)
 
@@ -73,8 +78,8 @@ public struct TrackersView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(CosmosTheme.royalBlue.opacity(0.08))
-                    .cornerRadius(7)
+                    .background(CosmosTheme.accent.opacity(0.08))
+                    .cornerRadius(7) }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -82,16 +87,16 @@ public struct TrackersView: View {
 
                 Divider()
 
-                if trackerService.sessions.isEmpty {
+                if sessions.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "waveform.path.ecg.rectangle")
                             .font(.system(size: 40))
                             .foregroundColor(.secondary.opacity(0.35))
                             .padding(.top, 50)
-                        Text("No Process Tracking Sessions")
+                        Text("Nothing tracked on this machine")
                             .font(.headline)
                             .foregroundColor(.secondary)
-                        Text("Start tracking from any process menu, or launch scripts with PCOSMOS_TRACK=1.")
+                        Text(appState.isRemote ? "Start tracking from any process menu." : "Start tracking from any process menu, or launch scripts with PCOSMOS_TRACK=1.")
                             .font(.caption)
                             .foregroundColor(.secondary.opacity(0.8))
                             .multilineTextAlignment(.center)
@@ -100,11 +105,11 @@ public struct TrackersView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(selection: $selectedSessionId) {
-                        let active = trackerService.sessions.filter { $0.status == .running }
-                        let completed = trackerService.sessions.filter { $0.status != .running }
+                        let active = sessions.filter { $0.status == .running }
+                        let completed = sessions.filter { $0.status != .running }
 
                         if !active.isEmpty {
-                            Section("Active Profiling Sessions (\(active.count))") {
+                            Section("Running (\(active.count))") {
                                 ForEach(active) { session in
                                     TrackedSessionRowView(
                                         trackerService: trackerService,
@@ -117,7 +122,7 @@ public struct TrackersView: View {
                         }
 
                         if !completed.isEmpty {
-                            Section("Session History (\(completed.count))") {
+                            Section("Ended (\(completed.count))") {
                                 ForEach(completed) { session in
                                     TrackedSessionRowView(
                                         trackerService: trackerService,
@@ -165,8 +170,7 @@ public struct TrackersView: View {
 
                     Button("Start Tracking") {
                         if let pid = Int32(manualPidString.trimmingCharacters(in: .whitespaces)) {
-                            let newId = trackerService.startTracking(pid: pid, processName: "PID \(pid)")
-                            selectedSessionId = newId
+                            Task { selectedSessionId = await appState.track(pid: pid) }
                         }
                         showingManualTrackSheet = false
                         manualPidString = ""
