@@ -5,7 +5,8 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-dir="$(mktemp -d)/fake-server"
+# Not in $TMPDIR, which other accounts cannot enter.
+dir="$(mktemp -d /tmp/pcosmos.XXXXXX)/fake-server"
 mkdir -p "$dir/bin" "$dir/web"
 cp "$here"/bin/* "$dir/bin/"
 chmod 755 "$(dirname "$dir")" "$dir" "$dir/bin" "$dir"/bin/*
